@@ -1,13 +1,13 @@
 # 🎬 VidEdit Web — Editor Video seperti CapCut (di Browser)
 
-> **Versi aplikasi: v1.6** — label versi tampil di samping judul aplikasi.
-> Setiap ada perubahan rilis, angka terakhirnya naik (v1.6 → v1.7 → v1.8 …) lewat konstanta `APP_VERSION` di `index.html`.
+> **Versi aplikasi: v1.7** — label versi tampil di samping judul aplikasi.
+> Setiap ada perubahan rilis, angka terakhirnya naik (v1.7 → v1.8 → v1.9 …) lewat konstanta `APP_VERSION` di `index.html`.
 > Dirancang khusus untuk **Chrome di komputer** (desktop), bukan untuk HP.
 
 Editor video berbasis web yang berjalan langsung di **Chrome** — tanpa install, tanpa server.
 Semua file diproses lokal di browser, jadi video kamu tidak di-upload ke mana pun.
 
-## 🛡️ v1.6 — Stabil & Anti-Error
+## 🛡️ v1.7 — Stabil & Anti-Error
 
 File ini adalah **satu file utuh** (`index.html`, semua CSS+JS di dalamnya) dengan struktur lengkap:
 `State → Utilitas → Aset/Media → Timeline → Properti → Mesin Putar → Efek Suara → Ekspor → Init`.
@@ -28,7 +28,7 @@ Perlindungan terhadap bug:
 - 📹 **Timeline ala CapCut** — track Video, Teks, dan Audio dengan playhead merah
 - ✂️ **Potong (split)** klip tepat di posisi playhead — tombol ✂ Potong / `Ctrl+B`
 - 🧊 **Freeze frame** — bekukan frame saat playhead selama 2 detik (tombol Freeze / `F`)
-- ↔️ **Geser bebas antar-track** — hasil Potong, Duplikat, dan Freeze bisa diseret kiri-kanan untuk mengubah urutan, atau diseret **ke bawah** ke track *Video Bawah* sebagai overlay/PiP di atas video utama (seret balik ke atas untuk kembali ke Video Utama)
+- ↔️ **Satu bar timeline** — semua klip (video, teks, stiker, efek, audio) berada dalam satu bar; hasil Potong, Duplikat, dan Freeze bebas digeser ke menit mana pun di bar yang sama, termasuk menyisakan jarak kosong bila diinginkan
 - 🎚️ **Trim** dengan menyeret ujung kiri/kanan klip, atau lewat panel Properti
 - ⧉ **Duplikat** & 🗑 **Hapus** klip, ↩ **Undo / Redo** (`Ctrl+Z`)
 - 🔤 **Teks overlay** — judul, subtitle, label, neon; atur isi, warna, latar, font, ukuran, tebal/miring/garis bawah, perataan
@@ -40,7 +40,7 @@ Perlindungan terhadap bug:
 - ⏩ **Kecepatan** 0.25×–4×, **volume**, **fade masuk/keluar**
 - 🔄 **Posisi, skala, rotasi, balik horizontal, opasitas** untuk setiap klip
 - 📐 **Rasio aspek** 16:9 (YouTube), 9:16 (TikTok/Reels), 1:1, 4:5 (Instagram)
-- ⏯️ **Pratinjau real-time** di canvas — tombol **▶ Putar**, **⏸ Jeda** (berhenti tepat di detik itu; Putar melanjutkan dari titik yang sama), dan **⏹ Stop** (berhenti & kembali ke awal) di **toolbar timeline bawah** — tidak ada lagi menu putar di depan pratinjau, dan ukuran pratinjau mengikuti area pratinjau secara proporsional di tengah layar. **Garis merah playhead bisa diseret langsung** (ada pegangan tak terlihat di sepanjang garisnya) untuk menggeser posisi waktu dengan cepat; menyeret ruler juga tetap bisa. Klik video pratinjau atau tekan `Space` untuk putar/jeda — Space hanya memicu sekali per tekanan (anti auto-repeat + debounce 300ms), dan elemen video ikut berhenti total saat jeda
+- ⏯️ **Pratinjau real-time** di canvas — tombol **▶ Putar**, **⏸ Jeda** (berhenti tepat di detik itu; Putar melanjutkan dari titik yang sama), dan **⏹ Stop** (berhenti & kembali ke awal) di **toolbar timeline bawah** — tidak ada lagi menu putar di depan pratinjau, dan ukuran pratinjau mengikuti area pratinjau secara proporsional di tengah layar. **Garis merah playhead bisa diseret langsung** (ada pegangan tak terlihat di sepanjang garisnya) untuk menggeser posisi waktu dengan cepat; menyeret ruler juga tetap bisa. Semua track lama (Teks/Video Utama/Video Bawah/Stiker/Efek/Audio) kini menjadi **satu bar** — seret potongan mana pun ke menit mana pun di bar yang sama. Klik video pratinjau atau tekan `Space` untuk putar/jeda — Space hanya memicu sekali per tekanan (anti auto-repeat + debounce 300ms), dan elemen video ikut berhenti total saat jeda
 - ⬆ **Ekspor video** (WebM/MP4 bila didukung Chrome) langsung terunduh
 - 💾 **Simpan / buka proyek** sebagai file `.json` (metadata)
 
@@ -54,7 +54,7 @@ Aplikasi ini **dirancang untuk Chrome di komputer** dan tidak dioptimalkan untuk
 - **Laptop standar (≤1440px)** — panel kiri/kanan sedikit menyempit, tampilan tetap 4 kolom
 - **Jendela kecil (≤1180px)** — panel lebih ringkas, subjudul logo disembunyikan
 - **Jendela mini (≤980px)** — tetap 4 kolom: nama proyek & label tombol topbar disembunyikan (ikon saja), label track timeline mengecil dan track lebih pendek, agar editor tetap nyaman dipakai di jendela Chrome yang diperkecil
-- **Versi** — label `v1.6` tampil di samping judul aplikasi; angka terakhir naik setiap ada perubahan rilis
+- **Versi** — label `v1.7` tampil di samping judul aplikasi; angka terakhir naik setiap ada perubahan rilis
 
 ## ▶️ Cara Menjalankan
 

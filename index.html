@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>VidEdit Web v1.6 — Editor Video seperti CapCut</title>
+<title>VidEdit Web v1.7 — Editor Video seperti CapCut</title>
 <style>
   :root{
     --bg0:#0b0b0f; --bg1:#141419; --bg2:#1b1b22; --bg3:#23232c;
@@ -63,7 +63,7 @@
   .app{
     display:grid;flex:1;min-height:0;
     grid-template-columns:58px 288px minmax(0,1fr) 292px;
-    grid-template-rows:minmax(0,1fr) 302px;
+    grid-template-rows:minmax(0,1fr) 168px;
     grid-template-areas:"side panel stage props" "tl tl tl tl";
   }
   .sidebar{grid-area:side;background:var(--bg1);border-right:1px solid var(--border);display:flex;flex-direction:column;align-items:center;padding:10px 0;gap:4px}
@@ -224,15 +224,10 @@
   .ruler{height:24px;position:relative;border-bottom:1px solid var(--border);background:#101016;cursor:ew-resize;flex:none;touch-action:none}
   .tick{position:absolute;top:0;height:100%;border-left:1px solid #2b2b36;color:#6e6e7c;font-size:9px;padding:2px 0 0 4px;pointer-events:none}
   .tl-track{position:relative;border-bottom:1px solid var(--border);background:#101016}
-  .tl-track.t-text,.tl-track-label.t-text{height:32px}
-  .tl-track.t-main,.tl-track-label.t-main{height:48px}
-  .tl-track.t-vb,.tl-track-label.t-vb{height:40px}
-  .tl-track.t-sticker,.tl-track-label.t-sticker{height:32px}
-  .tl-track.t-sfx,.tl-track-label.t-sfx{height:36px}
-  .tl-track.t-audio,.tl-track-label.t-audio{height:36px}
+  .tl-track.t-single,.tl-track-label.t-single{height:56px}
   .tl-track.drop-hover{background:#14332b!important;box-shadow:inset 0 0 0 2px var(--accent)}
   .tclip{
-    position:absolute;top:4px;border-radius:7px;overflow:hidden;cursor:grab;user-select:none;touch-action:none;
+    position:absolute;top:6px;bottom:6px;border-radius:7px;overflow:hidden;cursor:grab;user-select:none;touch-action:none;
     border:1.5px solid transparent;font-size:11px;display:flex;align-items:center;
   }
   .tclip:active{cursor:grabbing}
@@ -278,7 +273,7 @@
     text-decoration:none;font-size:13px;margin-top:6px;
   }
   #toast{
-    position:fixed;left:50%;bottom:318px;transform:translate(-50%,16px);background:#22222c;border:1px solid #3a3a4a;
+    position:fixed;left:50%;bottom:190px;transform:translate(-50%,16px);background:#22222c;border:1px solid #3a3a4a;
     color:var(--text);padding:10px 18px;border-radius:10px;font-size:12.5px;font-weight:600;opacity:0;pointer-events:none;
     transition:.25s;z-index:200;box-shadow:0 12px 40px rgba(0,0,0,.5);max-width:86vw;text-align:center;
   }
@@ -299,17 +294,12 @@
   }
   @media (max-width:980px){
     /* Jendela komputer kecil/laptop mini: tetap layout desktop 4 kolom, lebih ringkas */
-    .app{grid-template-columns:52px 208px minmax(0,1fr) 224px;grid-template-rows:minmax(0,1fr) 262px}
+    .app{grid-template-columns:52px 208px minmax(0,1fr) 224px;grid-template-rows:minmax(0,1fr) 190px}
     #projectName{display:none}
     .topbar .btn .btn-label{display:none}
     .tl-labels{width:70px}
     .tl-track-label{font-size:10px;padding:0 6px;gap:4px}
-    .tl-track.t-text,.tl-track-label.t-text{height:28px}
-    .tl-track.t-main,.tl-track-label.t-main{height:42px}
-    .tl-track.t-vb,.tl-track-label.t-vb{height:36px}
-    .tl-track.t-sticker,.tl-track-label.t-sticker{height:28px}
-    .tl-track.t-sfx,.tl-track-label.t-sfx{height:32px}
-    .tl-track.t-audio,.tl-track-label.t-audio{height:32px}
+    .tl-track.t-single,.tl-track-label.t-single{height:48px}
     .side-btn{font-size:9px}
   }
 </style>
@@ -320,7 +310,7 @@
 <header class="topbar">
   <div class="logo">
     <div class="logo-badge">▶</div>
-    <div>VidEdit Web<span class="version-tag" id="appVersion">v1.6</span><small>EDITOR VIDEO • ALA CAPCUT</small></div>
+    <div>VidEdit Web<span class="version-tag" id="appVersion">v1.7</span><small>EDITOR VIDEO • ALA CAPCUT</small></div>
   </div>
   <input id="projectName" type="text" value="Proyek Tanpa Judul" title="Nama proyek">
   <div class="spacer"></div>
@@ -370,8 +360,7 @@
         • <kbd>Ctrl</kbd>+<kbd>D</kbd> duplikat klip<br>
         • <kbd>Ctrl</kbd>+<kbd>Z</kbd> urungkan<br>
         • Seret ujung klip di timeline untuk trim<br>
-        • Seret klip hasil <kbd>Potong</kbd> / <kbd>Duplikat</kbd> / <kbd>Freeze</kbd> ke <b>bawah</b> → masuk track <b>Video Bawah</b> (lapisan PiP di atas video); seret balik ke atas untuk jadi Video Utama lagi<br>
-        • Seret video ke kiri-kanan di Video Utama untuk mengubah urutannya<br>
+        • Semua klip (video, teks, stiker, efek, audio) ada dalam <b>satu bar</b> — seret potongan hasil <kbd>Potong</kbd>/<kbd>Duplikat</kbd>/<kbd>Freeze</kbd> ke kiri-kanan sampai ke menit mana pun yang kamu mau<br>
         • Seret <b style="color:#ff8ba0">garis merah playhead</b> untuk menggeser posisi waktu dengan cepat
       </div>
     </section>
@@ -648,9 +637,9 @@
       <button class="tl-tool" id="btnUndo" title="Urungkan (Ctrl+Z)">↩ Urung</button>
       <button class="tl-tool" id="btnRedo" title="Ulangi (Ctrl+Shift+Z)">↪ Ulang</button>
       <span style="width:8px"></span>
-      <button class="tl-tool" id="btnSplit" title="Potong klip di posisi playhead (Ctrl+B). Hasil potongan bebas digeser / dipindah ke Video Bawah">✂ Potong</button>
-      <button class="tl-tool" id="btnFreeze" title="Bekukan frame video saat playhead selama 2 detik (tombol F). Hasil freeze bisa digeser / dipindah ke Video Bawah">🧊 Freeze</button>
-      <button class="tl-tool" id="btnDup" title="Duplikat klip terpilih (Ctrl+D). Hasil duplikat bebas digeser / dipindah ke Video Bawah">⧉ Duplikat</button>
+      <button class="tl-tool" id="btnSplit" title="Potong klip di posisi playhead (Ctrl+B). Hasil potongan bebas digeser ke menit mana pun di bar ini">✂ Potong</button>
+      <button class="tl-tool" id="btnFreeze" title="Bekukan frame video saat playhead selama 2 detik (tombol F). Hasil freeze bebas digeser ke menit mana pun di bar ini">🧊 Freeze</button>
+      <button class="tl-tool" id="btnDup" title="Duplikat klip terpilih (Ctrl+D). Hasil duplikat bebas digeser ke menit mana pun di bar ini">⧉ Duplikat</button>
       <button class="tl-tool danger" id="btnDelete" title="Hapus klip terpilih (Delete)">🗑 Hapus</button>
       <span style="width:8px"></span>
       <button class="tl-tool" id="btnAddTextQuick">T+ Teks Cepat</button>
@@ -664,22 +653,12 @@
     <div class="tl-body">
       <div class="tl-labels">
         <div class="corner">⏱ Timeline</div>
-        <div class="tl-track-label t-text"><span class="dot" style="background:#c2185b"></span>Teks</div>
-        <div class="tl-track-label t-main"><span class="dot" style="background:#3d7edb"></span>Video Utama</div>
-        <div class="tl-track-label t-vb"><span class="dot" style="background:#7b2ff7"></span>Video Bawah</div>
-        <div class="tl-track-label t-sticker"><span class="dot" style="background:#ef7b1a"></span>Stiker</div>
-        <div class="tl-track-label t-sfx"><span class="dot" style="background:#c9932b"></span>Efek</div>
-        <div class="tl-track-label t-audio"><span class="dot" style="background:#00d5b8"></span>Audio</div>
+        <div class="tl-track-label t-single" title="Semua klip dalam satu bar — seret potongan ke menit mana pun"><span class="dot" style="background:#fe2c55"></span>Timeline</div>
       </div>
       <div class="tl-scroll" id="tlScroll">
         <div class="tl-content" id="tlContent">
           <div class="ruler" id="ruler"></div>
-          <div class="tl-track t-text" id="trackText"></div>
-          <div class="tl-track t-main" id="trackMain"></div>
-          <div class="tl-track t-vb" id="trackVb"></div>
-          <div class="tl-track t-sticker" id="trackSticker"></div>
-          <div class="tl-track t-sfx" id="trackSfx"></div>
-          <div class="tl-track t-audio" id="trackAudio"></div>
+          <div class="tl-track t-single" id="trackSingle"></div>
           <div class="playhead" id="playhead"><span class="ph-handle" title="Seret garis merah untuk menggeser posisi waktu"></span></div>
         </div>
       </div>
@@ -714,8 +693,8 @@
 let __lastErrToast = 0;
 /* === VERSI APLIKASI ===
    Label versi tampil di samping judul. Setiap ada perubahan rilis,
-   naikkan angka terakhir saja di sini: "1.6" -> "1.7" -> "1.8" ... */
-const APP_VERSION = "1.6";
+   naikkan angka terakhir saja di sini: "1.7" -> "1.8" -> "1.9" ... */
+const APP_VERSION = "1.7";
 window.addEventListener("error", function(){
   const now = Date.now();
   if(now - __lastErrToast > 4000){ __lastErrToast = now; try{ toast("Ada gangguan kecil, tapi aplikasi tetap berjalan. Coba ulangi aksi terakhir."); }catch(e){} }
@@ -774,26 +753,12 @@ const clipById  = id => clips.find(c=>c.id===id);
 const selectedClip = ()=> clipById(selectedId);
 const mainClips = ()=> clips.filter(c=>c.kind==="main");
 
+// Satu bar timeline: posisi klip bebas diatur pengguna, tidak diurutkan paksa.
+// Fungsi ini hanya menghitung akhir video utama (dipakai totalDuration).
 function recalcMain(){
-  let t=0;
-  for(const c of mainClips()){ c.start=t; t+=c.duration; }
-  return t;
-}
-// Sisipkan klip ke urutan Video Utama berdasarkan waktu tengahnya (untuk drag-reorder)
-function insertMainAt(c, centerTime){
-  const others=mainClips().filter(k=>k.id!==c.id);
-  let t=0, idx=others.length;
-  for(let i=0;i<others.length;i++){
-    const m=others[i];
-    if(centerTime < t + m.duration/2){ idx=i; break; }
-    t+=m.duration;
-  }
-  const oldIdx=clips.indexOf(c);
-  if(oldIdx>=0) clips.splice(oldIdx,1);
-  if(idx<others.length){ clips.splice(clips.indexOf(others[idx]),0,c); }
-  else if(others.length){ const last=others[others.length-1]; clips.splice(clips.indexOf(last)+1,0,c); }
-  else clips.push(c);
-  recalcMain();
+  let end=0;
+  for(const c of mainClips()) end=Math.max(end, c.start+c.duration);
+  return end;
 }
 const isAudioFamily = c => c.kind==="audio" || c.kind==="sfx";
 function effectiveRate(c){ return (c.speed||1) * (c.pitch||1); }
@@ -803,7 +768,7 @@ function totalDuration(){
   for(const c of clips) if(c.kind!=="main") end=Math.max(end, c.start+c.duration);
   return end;
 }
-const activeMain = ()=> mainClips().find(c=> currentTime>=c.start && currentTime < c.start+c.duration);
+const activeMain = ()=>{ let found=null; for(const c of mainClips()){ if(currentTime>=c.start && currentTime < c.start+c.duration) found=c; } return found; };
 const isActive = c => currentTime>=c.start && currentTime < c.start+c.duration;
 
 /* ---------------- Pembuatan elemen media per klip ---------------- */
@@ -974,7 +939,9 @@ function addAssetToTimeline(asset, asOverlay=false){
     c.el=createMediaEl(asset);
     c.sourceDuration=asset.duration||0;
     c.duration=asset.kind==="video"? clamp(asset.duration||5,0.3,3600) : 5;
-    clips.push(c); recalcMain(); selectClip(c.id);
+    const mEnds=mainClips().map(k=>k.start+k.duration);
+    c.start=mEnds.length? Math.max(...mEnds) : 0;
+    clips.push(c); selectClip(c.id);
     toast("Klip ditambahkan ke timeline ✓");
   }
   renderAll();
@@ -1306,8 +1273,8 @@ function renderTimeline(){
     ruler.appendChild(t);
   }
 
-  const tracks={text:$("trackText"), main:$("trackMain"), vb:$("trackVb"), sticker:$("trackSticker"), sfx:$("trackSfx"), audio:$("trackAudio")};
-  for(const k of ["text","main","vb","sticker","sfx","audio"]) tracks[k].innerHTML="";
+  const trackEl=$("trackSingle");
+  if(trackEl) trackEl.innerHTML="";
 
   for(const c of clips){
     const el=document.createElement("div");
@@ -1332,8 +1299,7 @@ function renderTimeline(){
     const hr=document.createElement("span"); hr.className="handle r"; hr.dataset.side="right"; el.appendChild(hr);
 
     el.addEventListener("pointerdown", e=>onClipPointerDown(e,c,el));
-    const trackKey = c.kind==="overlay"? "sticker" : c.kind==="overlayVideo"? "vb" : c.kind;
-    tracks[trackKey].appendChild(el);
+    if(trackEl) trackEl.appendChild(el);
   }
 
   // overlay gambar diletakkan di track utama tapi lebih tinggi (visual)
@@ -1366,7 +1332,7 @@ function onClipPointerDown(e,c,el){
         if(isSource(c.kind)){
           const nt=clamp(orig.trimStart+dt,0,(orig.sourceDuration||orig.duration+orig.trimStart)-0.3);
           const diff=nt-orig.trimStart;
-          if(orig.duration-diff>=0.3){ c.trimStart=nt; c.duration=orig.duration-diff; if(c.kind!=="main") c.start=orig.start+diff; }
+          if(orig.duration-diff>=0.3){ c.trimStart=nt; c.duration=orig.duration-diff; c.start=orig.start+diff; }
         } else {
           const nd=orig.duration-dt;
           if(nd>=0.3){ c.start=Math.max(0,orig.start+dt); c.duration=nd; }
@@ -1386,50 +1352,19 @@ function onClipPointerDown(e,c,el){
 
   // ----- Mode GESER bebas: kiri-kanan dan/atau antar track -----
   el.classList.add("dragging");
-  const trackEls={text:$("trackText"), main:$("trackMain"), vb:$("trackVb"), sticker:$("trackSticker"), sfx:$("trackSfx"), audio:$("trackAudio")};
-  const trackRects=Object.entries(trackEls).map(([k,elx])=>({k, rect:elx.getBoundingClientRect()}));
-  const trackAtY = y => { const hit=trackRects.find(t=>y>=t.rect.top && y<=t.rect.bottom); return hit? hit.k : null; };
+  // Satu bar timeline: geser hanya horizontal ke posisi menit yang diinginkan
 
   function moveDrag(ev){
     const dx=ev.clientX-startX, dy=ev.clientY-startY;
     el.style.transform=`translate(${dx}px,${dy}px)`;
-    if(c.kind==="main"||c.kind==="overlayVideo"){
-      const hover=trackAtY(ev.clientY);
-      Object.values(trackEls).forEach(t=>t.classList.remove("drop-hover"));
-      if(hover==="main"||hover==="vb") trackEls[hover].classList.add("drop-hover");
-    }
   }
   function upDrag(ev){
     window.removeEventListener("pointermove",moveDrag);
     window.removeEventListener("pointerup",upDrag);
-    Object.values(trackEls).forEach(t=>t.classList.remove("drop-hover"));
     el.classList.remove("dragging"); el.style.transform="";
     const dx=ev.clientX-startX;
-    const dropStart=Math.max(0, orig.start + dx/pps);
-    const centerTime=dropStart + orig.duration/2;
-    const target=trackAtY(ev.clientY);
-
-    if(c.kind==="main"){
-      if(target==="vb"){
-        pushHistory();
-        c.kind="overlayVideo"; c.start=dropStart;
-        recalcMain();
-        toast("Dipindah ke Video Bawah 🎞️ — kecilkan Skala untuk PiP, seret ke atas untuk kembali jadi Video Utama");
-      } else if(target==="main" || target===null || Math.abs(ev.clientY-startY)<8){
-        if(Math.abs(dx)>4){ pushHistory(); insertMainAt(c, centerTime); }
-      }
-    } else if(c.kind==="overlayVideo"){
-      if(target==="main"){
-        pushHistory();
-        c.kind="main"; insertMainAt(c, centerTime);
-        toast("Dikembalikan ke Video Utama 🎬");
-      } else if(Math.abs(dx)>2){
-        pushHistory(); c.start=dropStart;
-      }
-    } else {
-      if(Math.abs(dx)>2){ pushHistory(); c.start=dropStart; }
-    }
-    recalcMain(); renderTimeline(); renderProps();
+    if(Math.abs(dx)>2){ pushHistory(); c.start=Math.max(0, orig.start + dx/pps); }
+    renderTimeline(); renderProps();
   }
   window.addEventListener("pointermove",moveDrag);
   window.addEventListener("pointerup",upDrag);
@@ -1469,8 +1404,8 @@ function selectClip(id){
   renderProps();
 }
 function kindLabel(c){
-  return {main:(assetById(c.assetId)?.kind==="image"?"Gambar":"Video Utama"), overlay:"Stiker / Gambar Overlay",
-          overlayVideo:"Video Bawah (Overlay)", text:"Teks", audio:"Musik / Audio", sfx:"Efek Suara"}[c.kind]||c.kind;
+  return {main:(assetById(c.assetId)?.kind==="image"?"Gambar":"Video"), overlay:"Stiker / Gambar Overlay",
+          overlayVideo:"Video Overlay", text:"Teks", audio:"Musik / Audio", sfx:"Efek Suara"}[c.kind]||c.kind;
 }
 function renderPropsLite(){ const c=selectedClip(); if(c) syncPropOutputs(c); }
 function renderProps(){
@@ -1497,7 +1432,7 @@ function renderProps(){
   $("rowVolume").classList.toggle("hidden", !(isVideo||isAudio));
   $("rowTrimStart").classList.toggle("hidden", !(c.sourceDuration>0 && (isVideo||isAudio)));
   $("rowFilter").classList.toggle("hidden", !(c.kind==="main"||c.kind==="overlayVideo"));
-  $("rowStart").classList.toggle("hidden", c.kind==="main");
+  $("rowStart").classList.toggle("hidden", false);
   $("rowFadeIn").classList.toggle("hidden", isAudio);
   $("rowFadeOut").classList.toggle("hidden", isAudio);
   $("transformGroup").classList.toggle("hidden", isAudio);
@@ -1529,7 +1464,8 @@ function renderProps(){
   }
   $("pDuration").value=c.duration;
   $("pDuration").max = (c.kind==="main"||c.kind==="overlayVideo"||isAudio) && c.sourceDuration>0 ? Math.max(1,(c.sourceDuration-(c.trimStart||0))) : 60;
-  if(c.kind!=="main") $("pStart").value=c.start;
+  $("pStart").max=Math.max(60,totalDuration()+10);
+  $("pStart").value=c.start;
   $("pFadeIn").value=c.fadeIn||0;
   $("pFadeOut").value=c.fadeOut||0;
   $("pScale").value=Math.round((c.scale||1)*100);
@@ -1621,11 +1557,7 @@ function duplicateSelected(){
   pushHistory();
   const nc=cloneClipObject(c);
   nc.name=c.name+" salinan";
-  if(c.kind==="main"){
-    const idx=clips.indexOf(c); clips.splice(idx+1,0,nc);
-  } else {
-    nc.start=c.start+c.duration; clips.push(nc);
-  }
+  nc.start=c.start+c.duration; clips.push(nc);
   recalcMain(); selectClip(nc.id); renderTimeline();
   toast("Klip diduplikat ⧉ — seret untuk memindahkannya");
 }
@@ -1704,10 +1636,16 @@ async function freezeAtPlayhead(){
     const idx=clips.indexOf(src);
     if(offset>0.25 && offset<src.duration-0.25){
       splitClipInternal(src,currentTime);
+      for(const k of clips){ if(k.kind==="main" && k.start>=currentTime-0.001) k.start+=fc.duration; }
+      fc.start=currentTime;
       clips.splice(clips.indexOf(src)+1,0,fc);
     } else if(offset<=0.25){
+      const baseStart=src.start;
+      for(const k of clips){ if(k.kind==="main" && k.start>=baseStart-0.001) k.start+=fc.duration; }
+      fc.start=baseStart;
       clips.splice(idx,0,fc);
     } else {
+      fc.start=src.start+src.duration;
       clips.splice(idx+1,0,fc);
     }
   } else {
@@ -1716,7 +1654,7 @@ async function freezeAtPlayhead(){
     clips.push(fc);
   }
   recalcMain(); selectClip(fc.id); renderAssets(); renderAll();
-  toast("Freeze 2 detik ditambahkan 🧊 — seret klipnya untuk memindah / ke Video Bawah");
+  toast("Freeze 2 detik ditambahkan 🧊 — seret klipnya ke posisi mana pun di bar ini");
 }
 
 /* ---------------- Mesin putar & gambar ---------------- */
