@@ -161,6 +161,13 @@
     background:var(--bg1);flex-wrap:wrap;
   }
   .seek-row{padding:9px 14px 0;background:var(--bg1)}
+  .transport-bar{display:flex;gap:10px;justify-content:center;align-items:center;padding:10px 14px;background:linear-gradient(180deg,#17171f,#121218);border-top:1px solid var(--border);flex-wrap:wrap}
+  .tbtn{min-width:104px;min-height:44px;padding:10px 18px;border-radius:10px;background:var(--bg3);border:1px solid var(--border);font-size:13.5px;font-weight:800;letter-spacing:.3px;color:var(--text)}
+  .tbtn:hover{border-color:#4a4a5c}
+  .tbtn-play{background:var(--accent);border-color:var(--accent);color:#04231d;font-size:15px;min-width:136px}
+  .tbtn-play:hover{background:#2ee6cb}
+  .tbtn-stop{background:var(--danger);border-color:var(--danger);color:#fff;min-width:118px}
+  .tbtn-stop:hover{background:#e8234c}
   .seek-row input{width:100%}
   .btn-stop{background:#3a1420;border-color:#7a2233;color:#ff8ba0}
   .btn-stop:hover{background:#4a1a29}
@@ -338,6 +345,8 @@
     .tl-labels{width:62px}
     .time-display{min-width:94px}
     #btnPlayBig,#btnStopBig{padding:8px 12px}
+    .tbtn{min-width:0;flex:1;padding:10px 6px;font-size:12px}
+    .tbtn-play{font-size:13px}
     .props.mobile-open{width:min(320px,94vw)}
   }
 </style>
@@ -472,6 +481,12 @@
           <p>Upload video dari panel Media, atau klik “Coba Video Contoh”.</p>
         </div>
       </div>
+    </div>
+    <div class="transport-bar" title="Kontrol putar hasil edit">
+      <button class="tbtn" id="btnStartBig" title="Kembali ke awal video">⏮ Awal</button>
+      <button class="tbtn tbtn-play" id="btnPlayHuge" title="Putar / Jeda hasil edit (Space)">▶ PUTAR</button>
+      <button class="tbtn tbtn-stop" id="btnStopHuge" title="Berhenti dan kembali ke awal">⏹ STOP</button>
+      <button class="tbtn" id="btnEndBig" title="Loncat ke akhir video">Akhir ⏭</button>
     </div>
     <div class="seek-row" title="Geser untuk melompat ke posisi tertentu">
       <input type="range" id="seekBar" min="0" max="1000" step="1" value="0">
@@ -1887,6 +1902,8 @@ function setPlaying(p){
   $("btnPlay").textContent = playing? "❚❚":"▶";
   const big=$("btnPlayBig");
   if(big) big.textContent = playing? "❚❚ Jeda":"▶ Putar";
+  const huge=$("btnPlayHuge");
+  if(huge) huge.textContent = playing? "❚❚ JEDA":"▶ PUTAR";
   if(playing && currentTime>=totalDuration()-0.01) currentTime=0;
 }
 function stopPlayback(){
@@ -1925,6 +1942,10 @@ function loop(ts){
 $("btnPlay").onclick=()=>setPlaying(!playing);
 $("btnPlayBig").onclick=()=>setPlaying(!playing);
 $("btnStopBig").onclick=stopPlayback;
+$("btnPlayHuge").onclick=()=>setPlaying(!playing);
+$("btnStopHuge").onclick=stopPlayback;
+$("btnStartBig").onclick=()=>{ currentTime=0; };
+$("btnEndBig").onclick=()=>{ currentTime=totalDuration(); };
 const seekBarEl=$("seekBar");
 seekBarEl.addEventListener("pointerdown",()=>{ seekScrubbing=true; });
 seekBarEl.addEventListener("input",e=>{

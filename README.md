@@ -26,6 +26,13 @@ Semua file diproses lokal di browser, jadi video kamu tidak di-upload ke mana pu
 
 Pintasan: `Space` putar/jeda • `←` `→` geser 1 detik (Shift = 5 detik) • `Ctrl+D` duplikat • `Delete` hapus
 
+## 📱 Responsif & Ramah Sentuhan
+
+- **Desktop lebar** — layout penuh 4 kolom (menu • panel • pratinjau • properti)
+- **Tablet (≤900px)** — panel menu pindah ke bawah pratinjau, properti jadi drawer geser dari kanan (tombol **🎚️ Properti** / **✕**)
+- **HP (≤600px)** — sidebar jadi bar navigasi atas ala CapCut mobile, topbar ringkas (label tombol disembunyikan), grid media 3 kolom
+- Tombol-tombol diperbesar (≥38px) dan klip timeline bisa diseret dengan sentuhan (`touch-action: none`) tanpa halaman ikut bergeser
+
 ## ▶️ Cara Menjalankan
 
 Cukup buka `index.html` di Chrome, atau jalankan server lokal:
