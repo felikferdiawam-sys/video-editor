@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Video Sound Editor — Edit Suara dari Video</title>
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">🎚️ <span>Video Sound Editor</span></div>
+  <div class="filebox">
+    <input type="file" id="videoFile" accept="video/*,audio/*" />
+    <button id="loadBtn" class="btn primary" disabled>Muat &amp; Ekstrak Audio</button>
+    <span id="videoName" class="filename"></span>
+  </div>
+  <button id="topExportBtn" class="btn primary topbar-export" title="Buka panel Export">⬇️ Export</button>
+</header>
+
+<main class="layout capcut">
+  <!-- RAIL KIRI (menu utama ala CapCut) -->
+  <nav class="rail" aria-label="Menu editor">
+    <button class="rail-btn on" data-tab="tabVideo" title="Edit Video">🎬<small>Video</small></button>
+    <button class="rail-btn" data-tab="tabAudio" title="Edit Audio &amp; Efek">🎵<small>Audio</small></button>
+    <button class="rail-btn" data-tab="tabExport" title="Export hasil">⬇️<small>Export</small></button>
+  </nav>
+
+  <!-- TENGAH: preview + transport + timeline -->
+  <section class="stage">
+<section class="card">
+      <h3>Preview — Hasil Edit</h3>
+      <div class="video-frame">
+        <div class="crop-zoom" id="cropZoom">
+          <video id="video" playsinline muted tabindex="-1"></video>
+          <canvas id="videoFxCanvas" class="fx-canvas"></canvas>
+        </div>
+        <video id="thumbVideo" class="hidden-video" muted playsinline preload="auto"></video>
+        <div id="cropOverlay" class="crop-overlay hidden" aria-hidden="true">
+          <div class="co-mask" id="coTop"></div>
+          <div class="co-mask" id="coBottom"></div>
+          <div class="co-mask" id="coLeft"></div>
+          <div class="co-mask" id="coRight"></div>
+          <div class="co-box" id="cropBox" data-h="move" title="Seret untuk memindahkan area crop">
+            <div class="co-grid"></div>
+            <button class="co-h co-nw" data-h="nw" aria-label="Crop sudut kiri atas"></button>
+            <button class="co-h co-n"  data-h="n"  aria-label="Crop tepi atas"></button>
+            <button class="co-h co-ne" data-h="ne" aria-label="Crop sudut kanan atas"></button>
+            <button class="co-h co-e"  data-h="e"  aria-label="Crop tepi kanan"></button>
+            <button class="co-h co-se" data-h="se" aria-label="Crop sudut kanan bawah"></button>
+            <button class="co-h co-s"  data-h="s"  aria-label="Crop tepi bawah"></button>
+            <button class="co-h co-sw" data-h="sw" aria-label="Crop sudut kiri bawah"></button>
+            <button class="co-h co-w"  data-h="w"  aria-label="Crop tepi kiri"></button>
+          </div>
+        </div>
+        <div id="videoBlack" class="video-black hidden"></div>
+        <span class="preview-badge">✏️ Preview Hasil Edit</span>
+        <span id="freezeBadge" class="freeze-badge hidden">❄️ Freeze</span>
+        <span id="videoEndHint" class="video-end hidden">🎞️ Tidak ada video di posisi ini — audio hasil edit tetap berjalan…</span>
+      </div>
+      <p class="hint">Preview memutar <b>hasil edit</b> (bukan file asli) — audio = mix semua track, video ikut kecepatan/retiming.</p>
+    </section>
+    <div class="transport">
+      <button id="playBtn" class="btn primary" disabled>▶ Play</button>
+      <button id="stopBtn" class="btn" disabled>■ Stop</button>
+      <span id="timeDisplay" class="time">0:00</span>
+      <span class="sep">/</span>
+      <span id="totalDisplay" class="time">0:00</span>
+      <div class="zoom">
+        <label>Zoom</label>
+        <input type="range" id="zoom" min="50" max="300" value="100" />
+      </div>
+    </div>
+
+    <div class="timeline-wrap">
+      <div id="ruler" class="ruler"></div>
+      <div id="timeline" class="timeline">
+        <div id="timelineInner" class="timeline-inner">
+          <div id="playhead" class="playhead"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- LANE VIDEO CAPCUT (Potong · Sisip · Drag · Perpanjang) -->
+    <section class="card video-lanes" id="videoLanesCard">
+      <div class="ve-head">
+        <h3>🎬 Video — Mode CapCut</h3>
+        <div class="vl-actions">
+          <button id="videoSplitBtn" class="mini" title="Potong klip di posisi playhead">✂ Potong di playhead</button>
+          <button id="videoInsertBtn" class="mini" title="Salin klip terpilih ke lane sebelahnya (di bawah = video tampak jika tidak tertutup lane utama)">⬇ Sisipkan di bawah</button>
+          <button id="videoDeleteBtn" class="mini" title="Hapus klip terpilih">🗑 Hapus</button>
+        </div>
+      </div>
+      <div class="lane-row" data-lane="main">
+        <div class="lane-label">🎬<br /><small>Utama</small></div>
+        <div class="lane-track" id="laneMain"></div>
+      </div>
+      <div class="lane-row" data-lane="overlay">
+        <div class="lane-label">🎥<br /><small>Bawah</small></div>
+        <div class="lane-track" id="laneOverlay"></div>
+      </div>
+      <p class="hint">Klik = pilih · seret badan = pindah (bisa antar lane) · seret tepi = pangkas/perpanjang.</p>
+    </section>
+    <div id="tracks" class="tracks"></div>
+    <div id="progressWrap" class="progress-wrap hidden" role="progressbar" aria-label="Progress export">
+      <div class="progress-label">
+        <span id="progressText">Memproses…</span>
+        <span id="progressPercent" class="progress-percent"></span>
+      </div>
+      <div class="progress-track"><div id="progressBar" class="progress-bar"></div></div>
+    </div>
+
+  </section>
+
+  <!-- KANAN: panel kontekstual -->
+  <aside class="sidepanel">
+    <!-- TAB VIDEO -->
+    <section class="card video-editor panel-page" id="tabVideo">
+      <div class="ve-head">
+        <h3>🎞️ Edit Video</h3>
+        <button id="videoFxReset" class="mini" title="Kembalikan semua editan video">↺ Reset Video</button>
+      </div>
+
+      <div class="video-speed">
+        <div class="vs-row">
+          <span class="ctrl-label">⚡ Kecepatan Video</span>
+          <span id="videoSpeedVal" class="ctrl-val">1.00×</span>
+          <button id="videoSpeedReset" class="mini vspeed-reset" title="Kembalikan ke 1.00×">↺ Reset</button>
+        </div>
+        <input type="range" id="videoSpeed" min="0.25" max="4" step="0.05" value="1" aria-label="Kecepatan video" />
+        <p id="videoSpeedEffective" class="vs-effective">Efektif untuk video: 1.00×</p>
+      </div>
+
+      <div class="vf-group">
+        <span class="vf-label">✂️ Potong (Crop)</span>
+        <label class="check"><input type="checkbox" id="cropEnabled" /> Aktifkan crop</label>
+        <div id="cropAspects" class="vf-toggles aspect-row"></div>
+        <div id="cropSliders" class="vf-sliders"></div>
+        <p id="cropInfo" class="vs-effective">Area: 100% × 100%</p>
+        <button id="cropEditToggle" class="mini crop-edit-toggle" title="Masuk/keluar mode seret kotak crop langsung di atas video">✥ Atur langsung di preview</button>
+      </div>
+
+      <div class="vf-group">
+        <span class="vf-label">❄️ Freeze Frame</span>
+        <label class="check"><input type="checkbox" id="freezeEnabled" /> Aktifkan freeze</label>
+        <div class="freeze-row">
+          <label class="f-field">Pada (detik)<input type="number" id="freezeAt" min="0" step="0.1" value="0" /></label>
+          <button id="freezeAtPlayhead" class="mini" title="Isi posisi playhead saat ini">📍 Ke playhead</button>
+          <label class="f-field">Selama (s)<input type="number" id="freezeDur" min="0.5" max="10" step="0.5" value="2" /></label>
+        </div>
+        <p class="hint">Video ditahan N detik — <b>audio tetap normal</b>. Seret blok <b>❄️</b> di ruler untuk pindah; tepi kanan untuk durasi.</p>
+      </div>
+
+      <div class="vf-group">
+        <span class="vf-label">🔁 Repeat Segmen</span>
+        <label class="check"><input type="checkbox" id="repeatEnabled" /> Aktifkan repeat</label>
+        <div class="freeze-row">
+          <label class="f-field">Dari (s)<input type="number" id="repeatStart" min="0" step="0.1" value="0" /></label>
+          <label class="f-field">Sampai (s)<input type="number" id="repeatEnd" min="0.2" step="0.1" value="3" /></label>
+          <label class="f-field">Ulang ×<input type="number" id="repeatCount" min="2" max="6" step="1" value="2" /></label>
+        </div>
+        <p class="hint">Segmen diulang <b>×N</b> di video saja. Seret blok <b>🔁×N</b> di ruler untuk memindah/mengubah batas.</p>
+      </div>
+
+      <div class="vf-group">
+        <span class="vf-label">🎨 Warna &amp; Gambar</span>
+        <div id="vfSliders" class="vf-sliders"></div>
+        <div id="vfToggles" class="vf-toggles"></div>
+      </div>
+
+      <div class="vf-group">
+        <span class="vf-label">✨ Efek Cahaya &amp; Partikel <em>(preview di canvas, hasil ikut ke-export)</em></span>
+        <div id="vfParticles" class="vf-toggles"></div>
+      </div>
+      <p class="hint">Perubahan ikut ke preview &amp; <b>Export MP4</b>.</p>
+    </section>
+    <div class="panel-page hidden" id="tabAudio">
+<section class="card">
+      <h3>Tambah Efek Suara</h3>
+      <p class="hint">Efek dibuat otomatis di browser.</p>
+      <div id="addEffectBtns" class="effect-grid"></div>
+      <div class="upload-row">
+        <label class="upload-btn">📁 Upload efek sendiri
+          <input type="file" id="effectFile" accept="audio/*" />
+        </label>
+        <span class="hint">mp3 / wav → jadi satu track yang bisa di-split &amp; dihapus.</span>
+      </div>
+    </section>
+<section class="card">
+      <h3>🎚️ Master (EQ)</h3>
+      <div id="masterControls" class="controls"></div>
+
+    </section>
+    </div>
+    <div class="panel-page hidden" id="tabExport">
+<section class="card">
+      <h3>⬇️ Export</h3>
+      <div class="field">
+        <label>Bitrate Audio</label>
+        <select id="bitrate">
+          <option value="128">128 kbps</option>
+          <option value="192" selected>192 kbps</option>
+          <option value="256">256 kbps</option>
+          <option value="320">320 kbps</option>
+        </select>
+      </div>
+      <div class="exports">
+        <button id="exportWavBtn" class="btn" disabled>🎵 Export WAV</button>
+        <button id="exportMp3Btn" class="btn" disabled>🎧 Export MP3</button>
+        <button id="exportMp4Btn" class="btn primary" disabled>🎬 Export Video MP4</button>
+      </div>
+      <p class="hint">Audio: mix semua track. Video: full hasil edit (lane, freeze, repeat, crop, efek).</p>
+    </section>
+<section class="card logcard">
+      <h3>Log / Status</h3>
+      <div id="status" class="status"></div>
+    </section>
+    </div>
+  </aside>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>
