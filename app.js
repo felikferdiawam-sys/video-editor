@@ -37,6 +37,7 @@ const state = {
   fetchFile: null,
   ffmpegPromise: null,
   zoom: 100,
+  videoSpeed: 1, // pengali kecepatan video (independen, di atas sync audio)
 };
 
 let trackSeq = 0;
@@ -210,6 +211,27 @@ function buildMaster(ctx){
   return { input, tail:eqH };
 }
 
+function effectiveVideoSpeed(){
+  const orig=state.tracks.find(t=>t.type==='original');
+  const base=(orig && orig.syncVideo!==false) ? orig.speed : 1;
+  return base * state.videoSpeed;
+}
+function videoTimeFor(t){
+  const orig=state.tracks.find(t=>t.type==='original');
+  const start=orig ? orig.start : 0;
+  return Math.max(0,(t-start)*effectiveVideoSpeed());
+}
+function clampVideoRate(r){ return clamp(r,0.0625,16); }
+function updateVideoSpeedUI(){
+  const el=$('videoSpeedEffective');
+  if(el) el.textContent='Efektif untuk video: '+effectiveVideoSpeed().toFixed(2)+'×';
+}
+function applyVideoSpeedToPreview(){
+  const v=$('video'); if(!v || !state.videoURL) return;
+  v.playbackRate=clampVideoRate(effectiveVideoSpeed());
+  if(!state.isPlaying){ try{ v.currentTime = videoTimeFor(state.playhead); }catch(e){} }
+}
+
 /* ---------------- playback ---------------- */
 function activeTracks(){
   const solo=state.tracks.some(t=>t.solo);
@@ -233,11 +255,9 @@ async function play(){
   const orig=state.tracks.find(t=>t.type==='original');
   if(state.videoURL){
     const v=$('video');
-    const sync = orig && orig.syncVideo!==false;
-    const vt = sync ? Math.max(0,(state.playhead - orig.start)*orig.speed) : state.playhead;
     v.muted=true;
-    v.playbackRate = sync ? clamp(orig.speed,0.0625,16) : 1;
-    try{ v.currentTime = vt; }catch(e){}
+    v.playbackRate = clampVideoRate(effectiveVideoSpeed());
+    try{ v.currentTime = videoTimeFor(state.playhead); }catch(e){}
     v.play().catch(()=>{});
   }
   updatePlayBtn(); tick();
@@ -249,9 +269,9 @@ function tick(){
   const now=state.startOffset + (ctx.currentTime - state.startCtxTime);
   state.playhead=now; updatePlayhead(); updateTime();
   // koreksi drift preview video
-  const v=$('video'); const orig=state.tracks.find(t=>t.type==='original');
-  if(v && state.videoURL && orig && orig.syncVideo!==false && !v.paused){
-    const exp=(now - orig.start)*orig.speed;
+  const v=$('video');
+  if(v && state.videoURL && !v.paused){
+    const exp=videoTimeFor(now);
     if(exp>=0 && Math.abs(v.currentTime-exp)>0.4){ try{ v.currentTime=exp; }catch(e){} }
   }
   if(now>=state.totalDuration){ fullStop(true); return; }
@@ -276,7 +296,7 @@ function fullStop(reset){
 function seek(t){
   t=clamp(t,0,state.totalDuration);
   if(state.isPlaying){ pausePlayback(); state.playhead=t; play(); }
-  else { state.playhead=t; updatePlayhead(); updateTime(); const v=$('video'); if(v&&state.videoURL){ const orig=state.tracks.find(tt=>tt.type==='original'); const sync=orig&&orig.syncVideo!==false; try{ v.currentTime = sync? Math.max(0,(t-orig.start)*orig.speed) : t; v.playbackRate = sync? clamp(orig.speed,0.0625,16):1; }catch(e){} } }
+  else { state.playhead=t; updatePlayhead(); updateTime(); const v=$('video'); if(v&&state.videoURL){ try{ v.currentTime = videoTimeFor(t); v.playbackRate = clampVideoRate(effectiveVideoSpeed()); }catch(e){} } }
 }
 
 /* ---------------- offline render + export ---------------- */
@@ -459,9 +479,8 @@ async function exportMp4(){
     await ffmpeg.writeFile('in.mp4', await state.fetchFile(state.videoFile));
     await ffmpeg.writeFile('in.wav', await state.fetchFile(wav));
 
-    // kecepatan video mengikuti track "Audio Video" (agar teks & suara tetap sinkron)
-    const origTrack=state.tracks.find(t=>t.type==='original');
-    const vSpeed=(origTrack && origTrack.syncVideo!==false) ? origTrack.speed : 1;
+    // kecepatan video = sync audio × pengali "Kecepatan Video"
+    const vSpeed=effectiveVideoSpeed();
     if(Math.abs(vSpeed-1) > 1e-6){
       log('Menyesuaikan kecepatan video ke '+vSpeed.toFixed(2)+'x (setpts)...');
       progressStage('Menyesuaikan kecepatan video ('+vSpeed.toFixed(2)+'x, re-encode)…', false);
@@ -538,16 +557,7 @@ function onSpeedInput(track, sNew, row){
     if(inputs[1]) inputs[1].value = track.length.toFixed(3);
   }
   track.speed = sNew;
-  // update preview video
-  const v=$('video');
-  if(v && state.videoURL){
-    const sync = track.type==='original' && track.syncVideo!==false;
-    v.playbackRate = sync ? clamp(sNew,0.0625,16) : 1;
-    if(!state.isPlaying){
-      const vt = sync ? Math.max(0,(state.playhead - track.start)*track.speed) : state.playhead;
-      try{ v.currentTime = vt; }catch(e){}
-    }
-  }
+  applyVideoSpeedToPreview(); updateVideoSpeedUI();
   computeDuration(); updateTimeline(); updateTotal();
 }
 
@@ -591,7 +601,7 @@ function buildTrackRow(track){
   if(track.type==='original'){
     const chk=document.createElement('label'); chk.className='check';
     const cb=document.createElement('input'); cb.type='checkbox'; cb.checked=track.syncVideo!==false;
-    cb.onchange=()=>{ track.syncVideo=cb.checked; const v=$('video'); if(v&&state.videoURL){ v.playbackRate = cb.checked? clamp(track.speed,0.0625,16):1; } computeDuration(); updateTimeline(); };
+    cb.onchange=()=>{ track.syncVideo=cb.checked; applyVideoSpeedToPreview(); updateVideoSpeedUI(); computeDuration(); updateTimeline(); };
     chk.appendChild(cb); chk.appendChild(document.createTextNode(' 🎬 Video ikut kecepatan audio (sinkron)'));
     body.appendChild(chk);
   }
@@ -732,6 +742,19 @@ function init(){
   gateCtrl.appendChild(gl); gateCtrl.appendChild(gi); gateCtrl.appendChild(gv);
   mc.appendChild(gateCtrl);
 
+  // video speed menu
+  const vsEl=$('videoSpeed');
+  vsEl.addEventListener('input', ()=>{
+    state.videoSpeed=parseFloat(vsEl.value);
+    $('videoSpeedVal').textContent=state.videoSpeed.toFixed(2)+'×';
+    applyVideoSpeedToPreview(); updateVideoSpeedUI();
+  });
+  $('videoSpeedReset').onclick=()=>{
+    state.videoSpeed=1; vsEl.value='1';
+    $('videoSpeedVal').textContent='1.00×';
+    applyVideoSpeedToPreview(); updateVideoSpeedUI();
+  };
+
   // file input
   $('videoFile').addEventListener('change', e=>{
     const f=e.target.files[0]; if(!f) return;
@@ -773,6 +796,7 @@ function init(){
   if(window.location.protocol==='file:'){
     log('⚠️ Dibuka via file:// — FFmpeg tidak akan bisa dimuat. Buka lewat server lokal (python3 -m http.server) atau GitHub Pages.','err');
   }
+  updateVideoSpeedUI();
   log('Siap. Pilih file video lalu klik "Muat & Ekstrak Audio".');
 }
 

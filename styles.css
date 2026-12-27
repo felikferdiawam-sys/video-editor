@@ -74,6 +74,11 @@ select{width:100%;background:#222b36;color:var(--txt);border:1px solid var(--lin
   border-radius:8px;padding:10px 12px;cursor:pointer;font-size:13px;color:var(--txt);transition:.15s}
 .upload-btn:hover{border-color:var(--accent2)}
 .upload-btn input{display:none}
+.video-speed{margin-top:10px;background:#161d26;border:1px solid var(--line);border-radius:8px;padding:10px}
+.video-speed input[type=range]{width:100%;margin-top:6px}
+.vs-row{display:flex;align-items:center;gap:8px}
+.vs-row .ctrl-label{flex:1}
+.vs-effective{margin:8px 0 0;font-size:12px;color:var(--accent2);font-variant-numeric:tabular-nums}
 .progress-wrap{margin-bottom:12px}
 .progress-label{display:flex;justify-content:space-between;align-items:center;gap:8px;
   font-size:12px;color:var(--muted);margin-bottom:5px}

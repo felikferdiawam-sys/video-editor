@@ -9,7 +9,8 @@ Cocok untuk menambahkan efek suara (hujan, angin, burung, ombak, guntur, api, ja
 - **Ekstrak audio dari video** (via FFmpeg.wasm) — mendukung MP4, MKV, WebM, dll.
 - **Efek suara prosedural** — dibuat otomatis di browser: Hujan 🌧️, Angin 🌬️, Burung 🐦, Ombak 🌊, Guntur ⛈️, Api 🔥, Jangkrik 🦗, Kerumunan 👥
 - **Upload efek sendiri** — mp3/wav jadi track baru.
-- **Sync kecepatan video ↔ audio** — ubah **Speed** pada track "Audio Video", maka video (preview dan hasil export MP4) ikut menyesuaikan; panjang clip otomatis di-skala agar seluruh konten audio tetap dipakai. Teks/subtitle di video tetap sinkron dengan suara (video di-*re-encode* otomatis dengan `setpts` saat kecepatan ≠ 1x). Bisa dimatikan lewat checkbox **🎬 Video ikut kecepatan audio**.
+- **Kecepatan Video** — slider khusus di kartu Preview (0.25×–4×, tombol reset) yang mengatur kecepatan **video saja** (preview & export MP4), dikalikan di atas kecepatan track Audio Video. Contoh: suara sudah 0.90× tapi video masih terlalu cepat → set video 0.85×, tampil "Efektif untuk video: 0.77×". Export otomatis re-encode `setpts`.
+- **Sync kecepatan video ↔ audio** — ubah **Speed** pada track "Audio Video", maka video (preview dan hasil export MP4) ikut menyesuaikan; panjang clip otomatis di-skala agar seluruh konten audio tetap dipakai. Teks/subtitle di video tetap sinkron dengan suara. Bisa dimatikan lewat checkbox **🎬 Video ikut kecepatan audio**.
 - **Multi-track timeline** — setiap track punya: mulai/panjang (s), volume, pan L/R, fade in/out, EQ 3-band (Low/Mid/High), Reverb, Speed (0.25×–4×), Pitch.
 - **Mute / Solo / Split** di playhead — split memotong satu track jadi dua, hapus bagian yang tidak diinginkan untuk memotong audio.
 - **Master controls** — Master volume, EQ 3-band, dan **Noise Reduction** (high-pass 120 Hz + gate).

@@ -22,6 +22,16 @@
     <section class="card">
       <h3>Preview Video</h3>
       <video id="video" controls muted playsinline></video>
+      <div class="video-speed">
+        <div class="vs-row">
+          <span class="ctrl-label">🎞️ Kecepatan Video</span>
+          <span id="videoSpeedVal" class="ctrl-val">1.00×</span>
+          <button id="videoSpeedReset" class="mini vspeed-reset" title="Kembalikan ke 1.00×">↺ Reset</button>
+        </div>
+        <input type="range" id="videoSpeed" min="0.25" max="4" step="0.05" value="1" aria-label="Kecepatan video" />
+        <p class="hint">Hanya memengaruhi video (preview &amp; export MP4). Dikalikan di atas kecepatan track Audio Video. Contoh: audio 1.00× + video 0.80× → video 20% lebih lambat.</p>
+        <p id="videoSpeedEffective" class="vs-effective">Efektif untuk video: 1.00×</p>
+      </div>
       <p class="hint">Saat memutar preview, video diputar (dibisukan) agar sinkron dengan hasil edit suara.</p>
     </section>
 
