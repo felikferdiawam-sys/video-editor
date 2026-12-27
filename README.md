@@ -9,6 +9,8 @@ Cocok untuk menambahkan efek suara (hujan, angin, burung, ombak, guntur, api, ja
 - **Ekstrak audio dari video** (via FFmpeg.wasm) — mendukung MP4, MKV, WebM, dll.
 - **Efek suara prosedural** — dibuat otomatis di browser: Hujan 🌧️, Angin 🌬️, Burung 🐦, Ombak 🌊, Guntur ⛈️, Api 🔥, Jangkrik 🦗, Kerumunan 👥
 - **Upload efek sendiri** — mp3/wav jadi track baru.
+- **✂️ Potong (Crop)** — di menu Edit Video: toggle crop + slider Kiri/Kanan/Atas/Bawah (0–45% per sisi), preset aspek **Bebas / 16:9 / 9:16 / 1:1 / 4:5** (terpusat otomatis), pratinjau live (video & efek ikut zoom), export mem-*burn-in* crop + scale kembali ke resolusi asli.
+- **❄️ Freeze Frame** — tahan frame video di titik tertentu (tombol "📍 Ke playhead" atau isi manual "Pada (detik)") selama N detik (0.5–10 s). Timeline diperpanjang N detik, **audio diberi jeda hening di titik yang sama** (silence splice) sehingga suara–video tetap sinkron penuh; berlaku di preview dan semua export (MP4: bingkai diklon lewat `trim`+`loop`+`concat`; WAV/MP3: jeda ikut tersisip). Marker ❄️ muncul di ruler.
 - **Preview = Hasil Edit** — kotak preview bukan lagi file asli: video di-retime sesuai kecepatan efektif dan suara yang terdengar adalah mix semua track (efek, EQ, fade, reverb…). Kontrol video asli dihapus, mute terkunci, ada badge "Preview Hasil Edit" dan indikator jika video berakhir lebih dulu dari audio.
 - **🎞️ Menu Edit Video** (di atas track Audio Video) — Kecepatan Video (0.25×–4× + reset + label efektif) ditambah efek visual yang ikut ke preview & export MP4:
   - **Warna/Gambar:** Kecerahan, Kontras, Saturasi, Blur, Hitam-Putih, Sepia, Negatif, Vignette, Tajam (unsharp), Grain Film.
