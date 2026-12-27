@@ -306,17 +306,17 @@ function setBusy(b){ const hasAudio=!!state.originalBuffer||state.tracks.length>
 async function ensureFFmpeg(){
   if(state.ffmpeg) return state.ffmpeg;
   if(state.ffmpegPromise) return state.ffmpegPromise;
-  log('Memuat FFmpeg (diperlukan untuk ekstrak & export)...');
+  log('Memuat FFmpeg (lokal, dari folder vendor/)...');
   state.ffmpegPromise=(async()=>{
     try{
-      const { FFmpeg } = await import('https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/+esm');
-      const { toBlobURL, fetchFile } = await import('https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.1/+esm');
+      const { FFmpeg } = await import('./vendor/ffmpeg/index.js');
+      const { fetchFile } = await import('./vendor/util/index.js');
       const ffmpeg=new FFmpeg();
       ffmpeg.on('progress',({progress})=>setProgress(progress));
-      const base='https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd';
-      await ffmpeg.load({ coreURL: await toBlobURL(base+'/ffmpeg-core.js','text/javascript'), wasmURL: await toBlobURL(base+'/ffmpeg-core.wasm','application/wasm') });
+      const base=new URL('vendor/core/', window.location.href).href;
+      await ffmpeg.load({ coreURL: base+'ffmpeg-core.js', wasmURL: base+'ffmpeg-core.wasm' });
       state.ffmpeg=ffmpeg; state.fetchFile=fetchFile; log('FFmpeg siap ✓','ok'); return ffmpeg;
-    }catch(e){ log('Gagal memuat FFmpeg: '+e.message,'err'); throw e; }
+    }catch(e){ log('Gagal memuat FFmpeg: '+((e&&e.message)?e.message:e),'err'); throw e; }
   })();
   return state.ffmpegPromise;
 }
@@ -653,6 +653,9 @@ function init(){
 
   enableEditing(false);
   updateTotal(); updatePlayhead(); updateTime();
+  if(window.location.protocol==='file:'){
+    log('⚠️ Dibuka via file:// — FFmpeg tidak akan bisa dimuat. Buka lewat server lokal (python3 -m http.server) atau GitHub Pages.','err');
+  }
   log('Siap. Pilih file video lalu klik "Muat & Ekstrak Audio".');
 }
 
