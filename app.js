@@ -241,6 +241,7 @@ const VF_TOGGLES = [
   { key:'grayscale', label:'⬛ Hitam-Putih' },
   { key:'sepia',     label:'🟤 Sepia' },
   { key:'negate',    label:'🔄 Negatif' },
+  { key:'vignette',  label:'🕳️ Vignette' },
   { key:'sharpen',   label:'🔪 Tajam' },
   { key:'grain',     label:'🎞️ Grain Film' },
 ];
