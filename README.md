@@ -7,6 +7,8 @@ Semua file diproses lokal di browser, jadi video kamu tidak di-upload ke mana pu
 
 - 📹 **Timeline ala CapCut** — track Video, Teks, dan Audio dengan playhead merah
 - ✂️ **Potong (split)** klip tepat di posisi playhead — tombol ✂ Potong / `Ctrl+B`
+- 🧊 **Freeze frame** — bekukan frame saat playhead selama 2 detik (tombol Freeze / `F`)
+- ↔️ **Geser bebas antar-track** — hasil Potong, Duplikat, dan Freeze bisa diseret kiri-kanan untuk mengubah urutan, atau diseret **ke bawah** ke track *Video Bawah* sebagai overlay/PiP di atas video utama (seret balik ke atas untuk kembali ke Video Utama)
 - 🎚️ **Trim** dengan menyeret ujung kiri/kanan klip, atau lewat panel Properti
 - ⧉ **Duplikat** & 🗑 **Hapus** klip, ↩ **Undo / Redo** (`Ctrl+Z`)
 - 🔤 **Teks overlay** — judul, subtitle, label, neon; atur isi, warna, latar, font, ukuran, tebal/miring/garis bawah, perataan

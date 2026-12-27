@@ -61,7 +61,7 @@
   .app{
     display:grid;height:calc(100vh - 52px);
     grid-template-columns:58px 288px minmax(0,1fr) 292px;
-    grid-template-rows:minmax(0,1fr) 238px;
+    grid-template-rows:minmax(0,1fr) 302px;
     grid-template-areas:"side panel stage props" "tl tl tl tl";
   }
   .sidebar{grid-area:side;background:var(--bg1);border-right:1px solid var(--border);display:flex;flex-direction:column;align-items:center;padding:10px 0;gap:4px}
@@ -118,6 +118,11 @@
   .sticker-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:7px}
   .sticker-btn{background:var(--bg2);border:1px solid var(--border);border-radius:9px;font-size:26px;padding:9px 0}
   .sticker-btn:hover{border-color:var(--accent);transform:scale(1.05)}
+  .sfx-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+  .sfx-btn{background:var(--bg2);border:1px solid var(--border);border-radius:9px;padding:10px 4px;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:10.5px;font-weight:600;color:#d6d6de}
+  .sfx-btn .ic{font-size:22px}
+  .sfx-btn:hover{border-color:var(--accent);transform:translateY(-1px)}
+  .sfx-btn:disabled{opacity:.5}
 
   .filter-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
   .filter-card{border-radius:9px;overflow:hidden;border:1px solid var(--border);background:var(--bg2);text-align:left}
@@ -223,7 +228,8 @@
   .ruler{height:24px;position:relative;border-bottom:1px solid var(--border);background:#101016;cursor:ew-resize;flex:none}
   .tick{position:absolute;top:0;height:100%;border-left:1px solid #2b2b36;color:#6e6e7c;font-size:9px;padding:2px 0 0 4px;pointer-events:none}
   .tl-track{position:relative;border-bottom:1px solid var(--border);background:#101016}
-  .tl-track.t-text{height:36px}.tl-track.t-main{height:52px}.tl-track.t-audio{height:40px}
+  .tl-track.t-text{height:32px}.tl-track.t-main{height:48px}.tl-track.t-vb{height:40px}.tl-track.t-sticker{height:32px}.tl-track.t-sfx{height:36px}.tl-track.t-audio{height:36px}
+  .tl-track.drop-hover{background:#14332b!important;box-shadow:inset 0 0 0 2px var(--accent)}
   .tclip{
     position:absolute;top:4px;border-radius:7px;overflow:hidden;cursor:grab;user-select:none;
     border:1.5px solid transparent;font-size:11px;display:flex;align-items:center;
@@ -240,7 +246,10 @@
   .c-main.has-thumb{background-size:cover;background-position:center}
   .c-text{background:linear-gradient(135deg,#c2185b,#8e24aa)}
   .c-overlay{background:linear-gradient(135deg,#ef7b1a,#e84393);background-size:cover;background-position:center}
+  .c-overlayVideo{background:linear-gradient(135deg,#7b2ff7,#2456d6)}
+  .tclip.dragging{z-index:30!important;opacity:.85;box-shadow:0 12px 28px rgba(0,0,0,.55);pointer-events:none}
   .c-audio{background:#1d3b2e}
+  .c-sfx{background:linear-gradient(135deg,#b7791f,#8a4fff)}
   .c-audio .wave{position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 3px,rgba(0,213,184,.35) 3px 4px);z-index:1}
   .playhead{position:absolute;top:0;bottom:0;left:0;width:0;z-index:6;pointer-events:none}
   .playhead::before{content:"";position:absolute;top:0;bottom:0;left:-0.75px;width:1.5px;background:var(--danger)}
@@ -265,7 +274,7 @@
     text-decoration:none;font-size:13px;margin-top:6px;
   }
   #toast{
-    position:fixed;left:50%;bottom:258px;transform:translate(-50%,16px);background:#22222c;border:1px solid #3a3a4a;
+    position:fixed;left:50%;bottom:318px;transform:translate(-50%,16px);background:#22222c;border:1px solid #3a3a4a;
     color:var(--text);padding:10px 18px;border-radius:10px;font-size:12.5px;font-weight:600;opacity:0;pointer-events:none;
     transition:.25s;z-index:200;box-shadow:0 12px 40px rgba(0,0,0,.5);max-width:86vw;text-align:center;
   }
@@ -277,7 +286,7 @@
     #projectName{width:120px}
   }
   @media (max-width:820px){
-    .app{grid-template-columns:52px minmax(0,1fr);grid-template-rows:minmax(0,1fr) 260px 210px;
+    .app{grid-template-columns:52px minmax(0,1fr);grid-template-rows:minmax(0,1fr) 240px 300px;
       grid-template-areas:"side stage" "side panel" "tl tl"}
     .props{display:none}
     .props.mobile-open{display:block;position:absolute;right:0;top:52px;bottom:0;width:280px;z-index:40;box-shadow:-16px 0 40px rgba(0,0,0,.5)}
@@ -339,7 +348,9 @@
         • <kbd>←</kbd><kbd>→</kbd> geser 1 detik (<kbd>Shift</kbd> = 5 detik)<br>
         • <kbd>Ctrl</kbd>+<kbd>D</kbd> duplikat klip<br>
         • <kbd>Ctrl</kbd>+<kbd>Z</kbd> urungkan<br>
-        • Seret ujung klip di timeline untuk trim
+        • Seret ujung klip di timeline untuk trim<br>
+        • Seret klip hasil <kbd>Potong</kbd> / <kbd>Duplikat</kbd> / <kbd>Freeze</kbd> ke <b>bawah</b> → masuk track <b>Video Bawah</b> (lapisan PiP di atas video); seret balik ke atas untuk jadi Video Utama lagi<br>
+        • Seret video ke kiri-kanan di Video Utama untuk mengubah urutannya
       </div>
     </section>
 
@@ -351,6 +362,9 @@
         <div class="big">🎵</div>
         <p><b style="color:var(--text)">Klik untuk upload musik</b><br>MP3, WAV, OGG, M4A…</p>
       </div>
+      <div class="section-title">Efek Suara <span>profesional</span></div>
+      <p class="sub">Klik efek untuk menambahkannya tepat di posisi playhead pada track <b>Efek</b>. Efek dibuat langsung di browser — gratis, tanpa download.</p>
+      <div class="sfx-grid" id="sfxGrid"></div>
       <div class="section-title">Musik Kamu <span id="audioCount"></span></div>
       <div id="audioList"></div>
       <div class="empty-note" id="audioEmpty">Belum ada musik.<br>Upload file audio lalu klik “Tambah ke Timeline”.</div>
@@ -494,16 +508,14 @@
           <h4>Media</h4>
           <div class="field" id="rowSpeed">
             <div class="lab"><span>Kecepatan</span><output id="oSpeed"></output></div>
-            <select id="pSpeed">
-              <option value="0.25">0.25× (sangat lambat)</option>
-              <option value="0.5">0.5×</option>
-              <option value="0.75">0.75×</option>
-              <option value="1" selected>1× (normal)</option>
-              <option value="1.25">1.25×</option>
-              <option value="1.5">1.5×</option>
-              <option value="2">2× (cepat)</option>
-              <option value="4">4×</option>
-            </select>
+            <input type="range" id="pSpeedRange" min="0.25" max="4" step="0.05" value="1">
+            <div class="mini-btns" style="margin-top:7px">
+              <button class="mini-btn speed-preset" data-speed="0.5">0.5×</button>
+              <button class="mini-btn speed-preset" data-speed="1">1× Normal</button>
+              <button class="mini-btn speed-preset" data-speed="1.5">1.5×</button>
+              <button class="mini-btn speed-preset" data-speed="2">2× Cepat</button>
+              <button class="mini-btn speed-preset" data-speed="4">4×</button>
+            </div>
           </div>
           <div class="field" id="rowVolume">
             <div class="lab"><span>Volume</span><output id="oVolume"></output></div>
@@ -518,6 +530,37 @@
             <select id="pFilter"></select>
           </div>
         </div>
+      </div>
+
+      <!-- Audio: pitch, kecepatan lanjutan, fade audio -->
+      <div class="prop-group" id="audioFxGroup">
+        <h4>🎚️ Audio, Pitch &amp; Efek</h4>
+        <div class="field">
+          <div class="lab"><span>Pitch / Nada</span><output id="oPitch"></output></div>
+          <input type="range" id="pPitch" min="-12" max="12" step="1" value="0">
+          <div style="display:flex;justify-content:space-between;color:var(--muted);font-size:10.5px;margin-top:4px"><span>−12 berat</span><span>0 normal</span><span>+12 tinggi</span></div>
+        </div>
+        <div class="field">
+          <div class="lab"><span>Preset pitch</span></div>
+          <div class="mini-btns">
+            <button class="mini-btn pitch-preset" data-st="-12">Deep −12</button>
+            <button class="mini-btn pitch-preset" data-st="-5">Rendah −5</button>
+            <button class="mini-btn pitch-preset" data-st="0">Normal</button>
+            <button class="mini-btn pitch-preset" data-st="5">Tinggi +5</button>
+            <button class="mini-btn pitch-preset" data-st="12">Chipmunk +12</button>
+          </div>
+        </div>
+        <div class="field" id="rowAFadeIn">
+          <div class="lab"><span>Fade audio masuk</span><output id="oAFadeIn"></output></div>
+          <input type="range" id="pAFadeIn" min="0" max="3" step="0.05" value="0">
+        </div>
+        <div class="field" id="rowAFadeOut">
+          <div class="lab"><span>Fade audio keluar</span><output id="oAFadeOut"></output></div>
+          <input type="range" id="pAFadeOut" min="0" max="3" step="0.05" value="0">
+        </div>
+        <label class="check-row" style="margin-bottom:10px"><input type="checkbox" id="pMute"> Bisukan klip ini (mute)</label>
+        <div class="mini-btns"><button class="mini-btn" id="pResetAudio">↺ Reset Audio</button></div>
+        <p style="color:var(--muted);font-size:11px;line-height:1.6;margin-top:9px">Pitch mengubah nada suara dengan mengubah kecepatan putarnya (efek suara berat sampai “chipmunk”). Kombinasikan dengan Kecepatan untuk karakter suara lain.</p>
       </div>
 
       <!-- Durasi (semua klip) -->
@@ -586,8 +629,9 @@
       <button class="tl-tool" id="btnUndo" title="Urungkan (Ctrl+Z)">↩ Urung</button>
       <button class="tl-tool" id="btnRedo" title="Ulangi (Ctrl+Shift+Z)">↪ Ulang</button>
       <span style="width:8px"></span>
-      <button class="tl-tool" id="btnSplit" title="Potong klip di posisi playhead (Ctrl+B)">✂ Potong</button>
-      <button class="tl-tool" id="btnDup" title="Duplikat klip terpilih (Ctrl+D)">⧉ Duplikat</button>
+      <button class="tl-tool" id="btnSplit" title="Potong klip di posisi playhead (Ctrl+B). Hasil potongan bebas digeser / dipindah ke Video Bawah">✂ Potong</button>
+      <button class="tl-tool" id="btnFreeze" title="Bekukan frame video saat playhead selama 2 detik (tombol F). Hasil freeze bisa digeser / dipindah ke Video Bawah">🧊 Freeze</button>
+      <button class="tl-tool" id="btnDup" title="Duplikat klip terpilih (Ctrl+D). Hasil duplikat bebas digeser / dipindah ke Video Bawah">⧉ Duplikat</button>
       <button class="tl-tool danger" id="btnDelete" title="Hapus klip terpilih (Delete)">🗑 Hapus</button>
       <span style="width:8px"></span>
       <button class="tl-tool" id="btnAddTextQuick">T+ Teks Cepat</button>
@@ -598,15 +642,21 @@
     <div class="tl-body">
       <div class="tl-labels">
         <div class="corner">⏱ Timeline</div>
-        <div class="tl-track-label t-text" style="height:36px"><span class="dot" style="background:#c2185b"></span>Teks</div>
-        <div class="tl-track-label t-main" style="height:52px"><span class="dot" style="background:#3d7edb"></span>Video</div>
-        <div class="tl-track-label t-audio" style="height:40px"><span class="dot" style="background:#00d5b8"></span>Audio</div>
+        <div class="tl-track-label t-text" style="height:32px"><span class="dot" style="background:#c2185b"></span>Teks</div>
+        <div class="tl-track-label t-main" style="height:48px"><span class="dot" style="background:#3d7edb"></span>Video Utama</div>
+        <div class="tl-track-label t-vb" style="height:40px"><span class="dot" style="background:#7b2ff7"></span>Video Bawah</div>
+        <div class="tl-track-label t-sticker" style="height:32px"><span class="dot" style="background:#ef7b1a"></span>Stiker</div>
+        <div class="tl-track-label t-sfx" style="height:36px"><span class="dot" style="background:#c9932b"></span>Efek</div>
+        <div class="tl-track-label t-audio" style="height:36px"><span class="dot" style="background:#00d5b8"></span>Audio</div>
       </div>
       <div class="tl-scroll" id="tlScroll">
         <div class="tl-content" id="tlContent">
           <div class="ruler" id="ruler"></div>
           <div class="tl-track t-text" id="trackText"></div>
           <div class="tl-track t-main" id="trackMain"></div>
+          <div class="tl-track t-vb" id="trackVb"></div>
+          <div class="tl-track t-sticker" id="trackSticker"></div>
+          <div class="tl-track t-sfx" id="trackSfx"></div>
           <div class="tl-track t-audio" id="trackAudio"></div>
           <div class="playhead" id="playhead"></div>
         </div>
@@ -695,6 +745,25 @@ function recalcMain(){
   for(const c of mainClips()){ c.start=t; t+=c.duration; }
   return t;
 }
+// Sisipkan klip ke urutan Video Utama berdasarkan waktu tengahnya (untuk drag-reorder)
+function insertMainAt(c, centerTime){
+  const others=mainClips().filter(k=>k.id!==c.id);
+  let t=0, idx=others.length;
+  for(let i=0;i<others.length;i++){
+    const m=others[i];
+    if(centerTime < t + m.duration/2){ idx=i; break; }
+    t+=m.duration;
+  }
+  const oldIdx=clips.indexOf(c);
+  if(oldIdx>=0) clips.splice(oldIdx,1);
+  if(idx<others.length){ clips.splice(clips.indexOf(others[idx]),0,c); }
+  else if(others.length){ const last=others[others.length-1]; clips.splice(clips.indexOf(last)+1,0,c); }
+  else clips.push(c);
+  recalcMain();
+}
+const isAudioFamily = c => c.kind==="audio" || c.kind==="sfx";
+function effectiveRate(c){ return (c.speed||1) * (c.pitch||1); }
+function setPitch(c, st){ c.pitchSt=st; c.pitch=Math.pow(2, st/12); }
 function totalDuration(){
   let end = recalcMain();
   for(const c of clips) if(c.kind!=="main") end=Math.max(end, c.start+c.duration);
@@ -723,7 +792,7 @@ function baseClip(kind){
   return {
     id:uid(), kind, name:"Klip", assetId:null,
     start:0, duration:5, trimStart:0, sourceDuration:0,
-    volume:1, speed:1, filterId:"none",
+    volume:1, speed:1, pitch:1, pitchSt:0, muted:false, aFadeIn:0, aFadeOut:0, filterId:"none",
     opacity:1, scale:1, x:0, y:0, rotation:0, flipH:false,
     fadeIn:0, fadeOut:0, el:null,
     // teks
@@ -823,13 +892,19 @@ function addSampleVideo(){
 function addAssetToTimeline(asset, asOverlay=false){
   pushHistory();
   if(asset.kind==="audio"){
-    const c=baseClip("audio");
+    const kind = asset.sfx? "sfx" : "audio";
+    const c=baseClip(kind);
     c.name=asset.name; c.assetId=asset.id; c.el=createMediaEl(asset);
     c.sourceDuration=asset.duration||5; c.duration=clamp(asset.duration||5,0.3,600);
-    const ends=clips.filter(k=>k.kind==="audio").map(k=>k.start+k.duration);
-    c.start = ends.length? Math.max(...ends) : 0;
+    if(asset.sfx){
+      c.start=currentTime;
+      toast("Efek suara ditambahkan di playhead 🔊 — seret di track Efek untuk memindahkannya");
+    } else {
+      const ends=clips.filter(k=>k.kind==="audio").map(k=>k.start+k.duration);
+      c.start = ends.length? Math.max(...ends) : 0;
+      toast("Audio ditambahkan ke timeline 🎵");
+    }
     clips.push(c); selectClip(c.id);
-    toast("Audio ditambahkan ke timeline 🎵");
   } else if(asOverlay){
     const c=baseClip("overlay");
     c.name=asset.name; c.assetId=asset.id; c.duration=5;
@@ -903,7 +978,7 @@ function renderAssets(){
   }
   // daftar audio
   const list=$("audioList"); list.innerHTML="";
-  const audios=assets.filter(a=>a.kind==="audio");
+  const audios=assets.filter(a=>a.kind==="audio" && !a.sfx);
   $("audioEmpty").style.display = audios.length? "none":"block";
   $("audioCount").textContent = audios.length? audios.length+" file":"";
   for(const a of audios){
@@ -913,6 +988,208 @@ function renderAssets(){
     const btn=document.createElement("button"); btn.className="btn"; btn.textContent="＋ Tambah ke Timeline";
     btn.onclick=()=>addAssetToTimeline(a);
     row.appendChild(au); row.appendChild(btn); list.appendChild(row);
+  }
+}
+
+/* ---------------- Efek suara: dibuat langsung di browser (WebAudio) ---------------- */
+const SFX_DEFS=[
+  {id:"rain",icon:"🌧️",name:"Hujan",dur:10},
+  {id:"stream",icon:"💧",name:"Air Mengalir",dur:10},
+  {id:"thunder",icon:"⚡",name:"Guntur",dur:6},
+  {id:"lightning",icon:"🌩️",name:"Petir",dur:4},
+  {id:"birds",icon:"🐦",name:"Kicau Burung",dur:8},
+  {id:"frog",icon:"🐸",name:"Katak",dur:8},
+  {id:"wind",icon:"🌬️",name:"Angin",dur:8},
+  {id:"ocean",icon:"🌊",name:"Ombak Laut",dur:10},
+  {id:"fire",icon:"🔥",name:"Api Unggun",dur:8},
+  {id:"bell",icon:"🔔",name:"Lonceng",dur:3},
+  {id:"whoosh",icon:"💨",name:"Whoosh",dur:2},
+  {id:"pop",icon:"🫧",name:"Gelembung",dur:5},
+];
+const sfxCache={};
+function bufferToWav(buffer){
+  const numCh=1, sampleRate=buffer.sampleRate, len=buffer.length;
+  const blockAlign=numCh*2, dataLen=len*blockAlign;
+  const ab=new ArrayBuffer(44+dataLen), v=new DataView(ab);
+  const writeStr=(off,str)=>{ for(let i=0;i<str.length;i++) v.setUint8(off+i,str.charCodeAt(i)); };
+  writeStr(0,"RIFF"); v.setUint32(4,36+dataLen,true); writeStr(8,"WAVE"); writeStr(12,"fmt ");
+  v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,numCh,true);
+  v.setUint32(24,sampleRate,true); v.setUint32(28,sampleRate*blockAlign,true);
+  v.setUint16(32,blockAlign,true); v.setUint16(34,16,true);
+  writeStr(36,"data"); v.setUint32(40,dataLen,true);
+  const ch=buffer.getChannelData(0); let off=44;
+  for(let i=0;i<len;i++){ const s=clamp(ch[i],-1,1); v.setInt16(off, s<0? s*0x8000 : s*0x7FFF, true); off+=2; }
+  return new Blob([ab],{type:"audio/wav"});
+}
+async function synthSfx(id,dur){
+  const sr=44100;
+  const actx=new OfflineAudioContext(1,Math.ceil(sr*dur),sr);
+  const master=actx.createGain(); master.connect(actx.destination);
+  const fadeInT=Math.min(0.4,dur*0.08), fadeOutT=Math.min(0.5,dur*0.1);
+  master.gain.setValueAtTime(0.0001,0);
+  master.gain.linearRampToValueAtTime(0.9,fadeInT);
+  master.gain.setValueAtTime(0.9,Math.max(fadeInT,dur-fadeOutT));
+  master.gain.linearRampToValueAtTime(0.0001,dur);
+  function makeNoise(brown=false,secs=2){
+    const len=Math.floor(sr*secs), buf=actx.createBuffer(1,len,sr), d=buf.getChannelData(0);
+    let last=0;
+    for(let i=0;i<len;i++){ const w=Math.random()*2-1; if(brown){ last=(last+0.02*w)/1.02; d[i]=last*3.2; } else d[i]=w; }
+    return buf;
+  }
+  const white=makeNoise(false), brownN=makeNoise(true);
+  function noise(dest,o={}){
+    const type=o.type||"lowpass", freq=o.freq||1000, q=o.q||0.7, gain=o.gain!==undefined? o.gain:0.4;
+    const src=actx.createBufferSource(); src.buffer=o.brownN? brownN : white; src.loop=true;
+    const f=actx.createBiquadFilter(); f.type=type; f.frequency.value=freq; f.Q.value=q;
+    const g=actx.createGain(); g.gain.value=gain;
+    src.connect(f); f.connect(g); g.connect(dest);
+    src.start(o.start||0); src.stop(o.stop===undefined? dur : o.stop);
+    return {src,f,g};
+  }
+  function burst(t,o={}){
+    const src=actx.createBufferSource(); src.buffer=white; src.loop=true;
+    const f=actx.createBiquadFilter(); f.type=o.type||"bandpass"; f.frequency.value=o.freq||3000; f.Q.value=o.q||1;
+    const g=actx.createGain(), peak=o.peak||0.2, dec=o.decay||0.08;
+    g.gain.setValueAtTime(0.0001,t);
+    g.gain.exponentialRampToValueAtTime(peak,t+0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+dec);
+    src.connect(f); f.connect(g); g.connect(master);
+    src.start(t); src.stop(t+dec+0.05);
+  }
+  function tone(t,o={}){
+    const osc=actx.createOscillator(); osc.type=o.type||"sine";
+    osc.frequency.setValueAtTime(o.f0||440,t);
+    if(o.f1) osc.frequency.exponentialRampToValueAtTime(Math.max(20,o.f1),t+(o.decay||0.3));
+    const g=actx.createGain(), peak=o.peak||0.2, dec=o.decay||0.3;
+    g.gain.setValueAtTime(0.0001,t);
+    g.gain.exponentialRampToValueAtTime(peak,t+0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+dec);
+    let out=g;
+    if(actx.createStereoPanner){ const pn=actx.createStereoPanner(); pn.pan.value=o.pan||0; g.connect(pn); out=pn; }
+    osc.connect(g); out.connect(master);
+    osc.start(t); osc.stop(t+dec+0.05);
+  }
+  const R=(a,b)=>a+Math.random()*(b-a);
+
+  if(id==="rain"){
+    noise(master,{freq:850,gain:0.5});
+    noise(master,{type:"bandpass",freq:3400,q:0.5,gain:0.10});
+    for(let i=0;i<70;i++) burst(R(0.1,dur-0.2),{freq:R(1800,4200),peak:R(0.04,0.16),decay:R(0.04,0.1)});
+  } else if(id==="stream"){
+    const n=noise(master,{type:"bandpass",freq:620,q:0.6,gain:0.38});
+    const lfo=actx.createOscillator(); lfo.frequency.value=0.7;
+    const lg=actx.createGain(); lg.gain.value=0.13; lfo.connect(lg); lg.connect(n.g.gain); lfo.start(0); lfo.stop(dur);
+    noise(master,{type:"bandpass",freq:1900,q:0.8,gain:0.10});
+    for(let i=0;i<26;i++) tone(R(0.2,dur-0.3),{f0:R(450,650),f1:R(800,1100),peak:R(0.03,0.09),decay:0.09,pan:R(-0.6,0.6)});
+  } else if(id==="thunder"||id==="lightning"){
+    const big=id==="thunder", crackT=0.15;
+    burst(crackT,{type:"highpass",freq:big?1100:1800,peak:big?0.85:1.0,decay:big?0.5:0.28});
+    burst(crackT+0.03,{type:"bandpass",freq:700,q:0.6,peak:0.5,decay:0.7});
+    const rum=noise(master,{freq:big?200:280,gain:0,brownN:true,start:crackT});
+    const pts=big? [[0,0],[0.5,0.85],[1.1,0.5],[1.7,0.68],[2.6,0.34],[3.6,0.18]] : [[0,0],[0.25,0.8],[0.8,0.45],[1.6,0.25]];
+    for(const pt of pts) rum.g.gain.linearRampToValueAtTime(pt[1], crackT+pt[0]);
+    tone(crackT,{f0:52,f1:33,peak:0.35,decay:Math.min(2.4,dur-0.4)});
+    if(big){ burst(2.3,{type:"lowpass",freq:300,peak:0.35,decay:1.4}); burst(2.35,{type:"highpass",freq:900,peak:0.25,decay:0.4}); }
+  } else if(id==="birds"){
+    noise(master,{freq:450,gain:0.05});
+    let t=0.3;
+    while(t<dur-0.8){
+      const base=R(2300,3800), chirps=2+Math.floor(Math.random()*4), pan=R(-0.7,0.7);
+      for(let i=0;i<chirps;i++){
+        tone(t,{f0:base*R(0.9,1.05),f1:base*R(1.25,1.6),peak:R(0.10,0.20),decay:R(0.12,0.22),pan:pan});
+        t+=R(0.14,0.24);
+      }
+      t+=R(0.7,1.9);
+    }
+  } else if(id==="frog"){
+    noise(master,{type:"bandpass",freq:380,q:0.7,gain:0.06});
+    for(let i=0;i<6;i++) tone(R(0.5,dur-0.5),{f0:R(800,1000),f1:480,peak:0.045,decay:0.12,pan:R(-0.5,0.5)});
+    let t=0.6;
+    while(t<dur-1){
+      const n=2+Math.floor(Math.random()*3);
+      for(let i=0;i<n;i++){
+        const o=actx.createOscillator(); o.type="sawtooth";
+        o.frequency.setValueAtTime(R(150,180),t);
+        o.frequency.exponentialRampToValueAtTime(R(80,100),t+0.2);
+        const f=actx.createBiquadFilter(); f.type="lowpass"; f.frequency.value=520;
+        const g=actx.createGain(); g.gain.value=0.10;
+        const lfo=actx.createOscillator(); lfo.frequency.value=27;
+        const lg=actx.createGain(); lg.gain.value=0.11; lfo.connect(lg); lg.connect(g.gain);
+        const eg=actx.createGain();
+        eg.gain.setValueAtTime(0.0001,t);
+        eg.gain.exponentialRampToValueAtTime(1,t+0.03);
+        eg.gain.exponentialRampToValueAtTime(0.0001,t+0.26);
+        o.connect(f); f.connect(g); g.connect(eg); eg.connect(master);
+        o.start(t); o.stop(t+0.3); lfo.start(t); lfo.stop(t+0.3);
+        t+=R(0.3,0.42);
+      }
+      t+=R(1.0,2.2);
+    }
+  } else if(id==="wind"){
+    const n=noise(master,{type:"bandpass",freq:650,q:0.6,gain:0.34});
+    const lfo=actx.createOscillator(); lfo.frequency.value=0.13;
+    const lg=actx.createGain(); lg.gain.value=380; lfo.connect(lg); lg.connect(n.f.frequency); lfo.start(0); lfo.stop(dur);
+    const lfo2=actx.createOscillator(); lfo2.frequency.value=0.31;
+    const lg2=actx.createGain(); lg2.gain.value=0.10; lfo2.connect(lg2); lg2.connect(n.g.gain); lfo2.start(0); lfo2.stop(dur);
+  } else if(id==="ocean"){
+    const n=noise(master,{freq:560,gain:0.34,brownN:true});
+    const lfo=actx.createOscillator(); lfo.frequency.value=0.09;
+    const lg=actx.createGain(); lg.gain.value=0.20; lfo.connect(lg); lg.connect(n.g.gain); lfo.start(0); lfo.stop(dur);
+    const foam=noise(master,{type:"highpass",freq:2600,gain:0.05});
+    const lfo2=actx.createOscillator(); lfo2.frequency.value=0.09;
+    const lg2=actx.createGain(); lg2.gain.value=0.045; lfo2.connect(lg2); lg2.connect(foam.g.gain); lfo2.start(0); lfo2.stop(dur);
+  } else if(id==="fire"){
+    noise(master,{freq:280,gain:0.16,brownN:true});
+    for(let i=0;i<80;i++) burst(R(0.1,dur-0.2),{freq:R(1400,3600),q:1.4,peak:R(0.06,0.35),decay:R(0.02,0.06)});
+    for(let i=0;i<8;i++) burst(R(0.3,dur-0.5),{freq:R(500,900),peak:R(0.15,0.3),decay:0.15});
+  } else if(id==="bell"){
+    const strike=(t,vol)=>{
+      const base=740, parts=[[1,0.5],[2.02,0.26],[2.74,0.16],[3.76,0.08],[5.43,0.045]];
+      for(const part of parts){
+        const o=actx.createOscillator(); o.frequency.value=base*part[0];
+        const g=actx.createGain();
+        g.gain.setValueAtTime(vol*part[1],t);
+        g.gain.exponentialRampToValueAtTime(0.0001,t+2.2);
+        o.connect(g); g.connect(master); o.start(t); o.stop(t+2.3);
+      }
+    };
+    strike(0.15,0.9); strike(1.5,0.55);
+  } else if(id==="whoosh"){
+    const n=noise(master,{type:"bandpass",freq:300,q:1.6,gain:0,start:0.1,stop:1.5});
+    n.f.frequency.setValueAtTime(280,0.1);
+    n.f.frequency.exponentialRampToValueAtTime(2400,0.7);
+    n.f.frequency.exponentialRampToValueAtTime(380,1.4);
+    n.g.gain.setValueAtTime(0.0001,0.1);
+    n.g.gain.exponentialRampToValueAtTime(0.65,0.65);
+    n.g.gain.exponentialRampToValueAtTime(0.0001,1.45);
+  } else if(id==="pop"){
+    noise(master,{type:"bandpass",freq:500,q:0.7,gain:0.035});
+    for(let i=0;i<20;i++) tone(R(0.2,dur-0.3),{f0:R(350,550),f1:R(750,1050),peak:R(0.10,0.28),decay:R(0.07,0.12),pan:R(-0.7,0.7)});
+    for(let i=0;i<5;i++) tone(R(0.3,dur-0.4),{f0:320,f1:140,peak:0.18,decay:0.16,pan:R(-0.5,0.5)});
+  }
+  return await actx.startRendering();
+}
+async function generateSfx(def,btn){
+  if(sfxCache[def.id]){ addAssetToTimeline(sfxCache[def.id]); return; }
+  if(btn){ btn.disabled=true; btn.innerHTML="<span class='ic'>⏳</span>"+def.name; }
+  try{
+    toast("Membuat efek "+def.name+"…");
+    const buf=await synthSfx(def.id,def.dur);
+    const blob=bufferToWav(buf);
+    const asset={id:uid(),kind:"audio",sfx:true,name:def.icon+" "+def.name,url:URL.createObjectURL(blob),remote:false,duration:def.dur,imgEl:null,width:0,height:0,pendingAdd:false};
+    sfxCache[def.id]=asset; assets.push(asset); renderAssets();
+    addAssetToTimeline(asset);
+  }catch(e){ toast("Gagal membuat efek suara"); }
+  if(btn){ btn.disabled=false; btn.innerHTML="<span class='ic'>"+def.icon+"</span>"+def.name; }
+}
+function renderSfxGrid(){
+  const grid=$("sfxGrid"); if(!grid) return; grid.innerHTML="";
+  for(const def of SFX_DEFS){
+    const b=document.createElement("button"); b.className="sfx-btn";
+    b.innerHTML="<span class='ic'>"+def.icon+"</span>"+def.name;
+    b.title="Tambahkan efek "+def.name+" di posisi playhead";
+    b.onclick=()=>generateSfx(def,b);
+    grid.appendChild(b);
   }
 }
 
@@ -970,33 +1247,34 @@ function renderTimeline(){
     ruler.appendChild(t);
   }
 
-  const tracks={text:$("trackText"), main:$("trackMain"), audio:$("trackAudio"), overlay:$("trackMain")};
-  for(const k of ["text","main","audio"]) tracks[k].innerHTML="";
+  const tracks={text:$("trackText"), main:$("trackMain"), vb:$("trackVb"), sticker:$("trackSticker"), sfx:$("trackSfx"), audio:$("trackAudio")};
+  for(const k of ["text","main","vb","sticker","sfx","audio"]) tracks[k].innerHTML="";
 
   for(const c of clips){
     const el=document.createElement("div");
     const isOverlayImg = c.kind==="overlay";
-    el.className="tclip "+(c.kind==="main"?"c-main":c.kind==="text"?"c-text":c.kind==="audio"?"c-audio":"c-overlay");
+    el.className="tclip "+(c.kind==="main"?"c-main":c.kind==="text"?"c-text":c.kind==="audio"?"c-audio":c.kind==="sfx"?"c-sfx":c.kind==="overlayVideo"?"c-overlayVideo":"c-overlay");
     el.dataset.id=c.id;
     el.style.left=(c.start*pps)+"px";
     el.style.width=Math.max(8,c.duration*pps)+"px";
     if(c.id===selectedId) el.classList.add("selected");
 
     const asset=c.assetId? assetById(c.assetId):null;
-    if((c.kind==="main"||isOverlayImg) && asset){
+    if((c.kind==="main"||isOverlayImg||c.kind==="overlayVideo") && asset){
       if(asset.kind==="image"){ el.classList.add("has-thumb"); el.style.backgroundImage=`url(${asset.url})`; }
     }
-    if(c.kind==="audio"){
+    if(c.kind==="audio"||c.kind==="sfx"){
       const w=document.createElement("div"); w.className="wave"; el.appendChild(w);
     }
     const lbl=document.createElement("span"); lbl.className="lbl";
-    lbl.textContent=(c.kind==="text"?"T ":c.kind==="audio"?"🎵 ":"")+clipLabel(c);
+    lbl.textContent=(c.kind==="text"?"T ":c.kind==="audio"?"🎵 ":c.kind==="sfx"?"🔊 ":c.kind==="overlayVideo"?"🎞️ ":"")+clipLabel(c);
     el.appendChild(lbl);
     const hl=document.createElement("span"); hl.className="handle l"; hl.dataset.side="left"; el.appendChild(hl);
     const hr=document.createElement("span"); hr.className="handle r"; hr.dataset.side="right"; el.appendChild(hr);
 
     el.addEventListener("pointerdown", e=>onClipPointerDown(e,c,el));
-    tracks[isOverlayImg? "main" : c.kind].appendChild(el);
+    const trackKey = c.kind==="overlay"? "sticker" : c.kind==="overlayVideo"? "vb" : c.kind;
+    tracks[trackKey].appendChild(el);
   }
 
   // overlay gambar diletakkan di track utama tapi lebih tinggi (visual)
@@ -1014,41 +1292,88 @@ function onClipPointerDown(e,c,el){
   e.preventDefault();
   selectClip(c.id);
   const side=e.target.dataset?.side;
-  const startX=e.clientX, orig={...c};
-  const mode = side? "trim-"+side : (c.kind==="main"? "none":"move");
-  if(mode==="none") return;
+  const startX=e.clientX, startY=e.clientY, orig={...c};
+  const isSource = k => k==="main"||k==="audio"||k==="sfx"||k==="overlayVideo";
 
-  function maxDur(o){
-    if(o.kind==="audio") return Math.max(0.3,(o.sourceDuration||o.duration)-o.trimStart);
-    if(o.kind==="main" && assetById(o.assetId)?.kind==="video") return Math.max(0.3,(o.sourceDuration||o.duration)-o.trimStart);
-    return 3600;
-  }
-  function move(ev){
-    const dt=(ev.clientX-startX)/pps;
-    if(mode==="trim-right"){
-      c.duration=clamp(orig.duration+dt,0.3, (orig.kind==="main"||orig.kind==="audio")? Math.max(0.3,(orig.sourceDuration||60)-orig.trimStart):60);
-      if(c.kind==="main") recalcMain();
-    } else if(mode==="trim-left"){
-      if(c.kind==="main"||c.kind==="audio"){
-        const nt=clamp(orig.trimStart+dt,0,(orig.sourceDuration||orig.duration+orig.trimStart)-0.3);
-        const diff=nt-orig.trimStart;
-        if(orig.duration-diff>=0.3){ c.trimStart=nt; c.duration=orig.duration-diff; if(c.kind==="audio") c.start=orig.start+diff; }
+  // ----- Mode TRIM (seret gagang kiri/kanan klip) -----
+  if(side){
+    const mode="trim-"+side;
+    function moveTrim(ev){
+      const dt=(ev.clientX-startX)/pps;
+      if(mode==="trim-right"){
+        c.duration=clamp(orig.duration+dt,0.3, isSource(orig.kind)? Math.max(0.3,((orig.sourceDuration||60)-orig.trimStart)/effectiveRate(orig)):60);
+        if(c.kind==="main") recalcMain();
       } else {
-        const nd=orig.duration-dt;
-        if(nd>=0.3){ c.start=Math.max(0,orig.start+dt); c.duration=nd; }
+        if(isSource(c.kind)){
+          const nt=clamp(orig.trimStart+dt,0,(orig.sourceDuration||orig.duration+orig.trimStart)-0.3);
+          const diff=nt-orig.trimStart;
+          if(orig.duration-diff>=0.3){ c.trimStart=nt; c.duration=orig.duration-diff; if(c.kind!=="main") c.start=orig.start+diff; }
+        } else {
+          const nd=orig.duration-dt;
+          if(nd>=0.3){ c.start=Math.max(0,orig.start+dt); c.duration=nd; }
+        }
       }
-    } else if(mode==="move"){
-      c.start=Math.max(0,orig.start+dt);
+      recalcMain(); positionClipEl(c); renderPropsLite();
     }
-    recalcMain(); positionClipEl(c); renderPropsLite();
+    function upTrim(){
+      window.removeEventListener("pointermove",moveTrim);
+      window.removeEventListener("pointerup",upTrim);
+      recalcMain(); renderTimeline(); renderProps();
+    }
+    window.addEventListener("pointermove",moveTrim);
+    window.addEventListener("pointerup",upTrim);
+    return;
   }
-  function up(){
-    window.removeEventListener("pointermove",move);
-    window.removeEventListener("pointerup",up);
+
+  // ----- Mode GESER bebas: kiri-kanan dan/atau antar track -----
+  el.classList.add("dragging");
+  const trackEls={text:$("trackText"), main:$("trackMain"), vb:$("trackVb"), sticker:$("trackSticker"), sfx:$("trackSfx"), audio:$("trackAudio")};
+  const trackRects=Object.entries(trackEls).map(([k,elx])=>({k, rect:elx.getBoundingClientRect()}));
+  const trackAtY = y => { const hit=trackRects.find(t=>y>=t.rect.top && y<=t.rect.bottom); return hit? hit.k : null; };
+
+  function moveDrag(ev){
+    const dx=ev.clientX-startX, dy=ev.clientY-startY;
+    el.style.transform=`translate(${dx}px,${dy}px)`;
+    if(c.kind==="main"||c.kind==="overlayVideo"){
+      const hover=trackAtY(ev.clientY);
+      Object.values(trackEls).forEach(t=>t.classList.remove("drop-hover"));
+      if(hover==="main"||hover==="vb") trackEls[hover].classList.add("drop-hover");
+    }
+  }
+  function upDrag(ev){
+    window.removeEventListener("pointermove",moveDrag);
+    window.removeEventListener("pointerup",upDrag);
+    Object.values(trackEls).forEach(t=>t.classList.remove("drop-hover"));
+    el.classList.remove("dragging"); el.style.transform="";
+    const dx=ev.clientX-startX;
+    const dropStart=Math.max(0, orig.start + dx/pps);
+    const centerTime=dropStart + orig.duration/2;
+    const target=trackAtY(ev.clientY);
+
+    if(c.kind==="main"){
+      if(target==="vb"){
+        pushHistory();
+        c.kind="overlayVideo"; c.start=dropStart;
+        recalcMain();
+        toast("Dipindah ke Video Bawah 🎞️ — kecilkan Skala untuk PiP, seret ke atas untuk kembali jadi Video Utama");
+      } else if(target==="main" || target===null || Math.abs(ev.clientY-startY)<8){
+        if(Math.abs(dx)>4){ pushHistory(); insertMainAt(c, centerTime); }
+      }
+    } else if(c.kind==="overlayVideo"){
+      if(target==="main"){
+        pushHistory();
+        c.kind="main"; insertMainAt(c, centerTime);
+        toast("Dikembalikan ke Video Utama 🎬");
+      } else if(Math.abs(dx)>2){
+        pushHistory(); c.start=dropStart;
+      }
+    } else {
+      if(Math.abs(dx)>2){ pushHistory(); c.start=dropStart; }
+    }
     recalcMain(); renderTimeline(); renderProps();
   }
-  window.addEventListener("pointermove",move);
-  window.addEventListener("pointerup",up);
+  window.addEventListener("pointermove",moveDrag);
+  window.addEventListener("pointerup",upDrag);
 }
 // ruler: scrub playhead
 (function(){
@@ -1076,7 +1401,7 @@ function selectClip(id){
 }
 function kindLabel(c){
   return {main:(assetById(c.assetId)?.kind==="image"?"Gambar":"Video Utama"), overlay:"Stiker / Gambar Overlay",
-          text:"Teks", audio:"Audio"}[c.kind]||c.kind;
+          overlayVideo:"Video Bawah (Overlay)", text:"Teks", audio:"Musik / Audio", sfx:"Efek Suara"}[c.kind]||c.kind;
 }
 function renderPropsLite(){ const c=selectedClip(); if(c) syncPropOutputs(c); }
 function renderProps(){
@@ -1091,22 +1416,23 @@ function renderProps(){
   $("pName").value=clipLabel(c);
 
   const isText=c.kind==="text";
-  const isAudio=c.kind==="audio";
+  const isAudio=c.kind==="audio"||c.kind==="sfx";
   const asset=c.assetId? assetById(c.assetId):null;
-  const isVideo=c.kind==="main" && asset?.kind==="video";
+  const isVideo=(c.kind==="main"||c.kind==="overlayVideo") && asset?.kind==="video";
 
   $("textSection").classList.toggle("hidden", !isText);
   $("mediaSection").classList.toggle("hidden", isText);
 
   // baris-baris kondisional
-  $("rowSpeed").classList.toggle("hidden", !(isVideo));
+  $("rowSpeed").classList.toggle("hidden", !(isVideo||isAudio));
   $("rowVolume").classList.toggle("hidden", !(isVideo||isAudio));
   $("rowTrimStart").classList.toggle("hidden", !(c.sourceDuration>0 && (isVideo||isAudio)));
-  $("rowFilter").classList.toggle("hidden", c.kind!=="main");
+  $("rowFilter").classList.toggle("hidden", !(c.kind==="main"||c.kind==="overlayVideo"));
   $("rowStart").classList.toggle("hidden", c.kind==="main");
   $("rowFadeIn").classList.toggle("hidden", isAudio);
   $("rowFadeOut").classList.toggle("hidden", isAudio);
   $("transformGroup").classList.toggle("hidden", isAudio);
+  $("audioFxGroup").classList.toggle("hidden", !(isVideo||isAudio));
 
   // nilai awal
   if(isText){
@@ -1123,13 +1449,17 @@ function renderProps(){
     $("pUnderline").classList.toggle("active",c.underline);
   }
   if(!isText){
-    $("pSpeed").value=String(c.speed||1);
+    $("pSpeedRange").value=c.speed||1;
+    $("pPitch").value=c.pitchSt||0;
+    $("pAFadeIn").value=c.aFadeIn||0;
+    $("pAFadeOut").value=c.aFadeOut||0;
+    $("pMute").checked=!!c.muted;
     $("pVolume").value=Math.round((c.volume??1)*100);
     const ts=$("pTrimStart"); ts.max=Math.max(0,(c.sourceDuration||0)-0.2); ts.value=c.trimStart||0;
     $("pFilter").value=c.filterId||"none";
   }
   $("pDuration").value=c.duration;
-  $("pDuration").max = (c.kind==="main"||isAudio) && c.sourceDuration>0 ? Math.max(1,(c.sourceDuration-(c.trimStart||0))) : 60;
+  $("pDuration").max = (c.kind==="main"||c.kind==="overlayVideo"||isAudio) && c.sourceDuration>0 ? Math.max(1,(c.sourceDuration-(c.trimStart||0))) : 60;
   if(c.kind!=="main") $("pStart").value=c.start;
   $("pFadeIn").value=c.fadeIn||0;
   $("pFadeOut").value=c.fadeOut||0;
@@ -1153,6 +1483,9 @@ function syncPropOutputs(c){
   const set=(id,val)=>{ const e=$(id); if(e) e.textContent=val; };
   set("oVolume", Math.round((c.volume??1)*100)+"%");
   set("oSpeed", (c.speed||1)+"×");
+  set("oPitch", ((c.pitchSt||0)>0?"+":"")+(c.pitchSt||0)+" st ("+Math.round(((c.pitch||1)-1)*100)+"%)");
+  set("oAFadeIn", (c.aFadeIn||0).toFixed(2)+" dtk");
+  set("oAFadeOut", (c.aFadeOut||0).toFixed(2)+" dtk");
   set("oTrimStart", fmt(c.trimStart||0));
   set("oFilterName", filterById(c.filterId||"none").name);
   set("oDuration", c.duration.toFixed(1)+" dtk");
@@ -1173,7 +1506,14 @@ function bindProp(id, fn){
 }
 bindProp("pVolume",  (c,el)=> c.volume=el.value/100);
 bindProp("pTrimStart",(c,el)=>{ c.trimStart=parseFloat(el.value); const left=(c.sourceDuration||0)-c.trimStart; if(left>0.2 && c.duration>left) c.duration=left; recalcMain(); renderTimeline(); });
-$("pSpeed").addEventListener("change",e=>{ const c=selectedClip(); if(!c) return; c.speed=parseFloat(e.target.value); syncPropOutputs(c); });
+bindProp("pSpeedRange",(c,el)=> c.speed=parseFloat(el.value));
+document.querySelectorAll(".speed-preset").forEach(b=> b.onclick=()=>{ const c=selectedClip(); if(!c) return; c.speed=parseFloat(b.dataset.speed); renderProps(); });
+bindProp("pPitch",(c,el)=> setPitch(c,parseInt(el.value)));
+document.querySelectorAll(".pitch-preset").forEach(b=> b.onclick=()=>{ const c=selectedClip(); if(!c) return; setPitch(c,parseInt(b.dataset.st)); renderProps(); });
+bindProp("pAFadeIn",(c,el)=> c.aFadeIn=parseFloat(el.value));
+bindProp("pAFadeOut",(c,el)=> c.aFadeOut=parseFloat(el.value));
+$("pMute").addEventListener("change",e=>{ const c=selectedClip(); if(c) c.muted=e.target.checked; });
+$("pResetAudio").onclick=()=>{ const c=selectedClip(); if(!c) return; c.speed=1; setPitch(c,0); c.volume=1; c.aFadeIn=0; c.aFadeOut=0; c.muted=false; renderProps(); toast("Audio klip direset ↺"); };
 $("pFilter").addEventListener("change",e=>{ const c=selectedClip(); if(!c) return; c.filterId=e.target.value; renderFilters(); syncPropOutputs(c); });
 bindProp("pDuration",(c,el)=>{ c.duration=parseFloat(el.value); recalcMain(); renderTimeline(); });
 bindProp("pStart",   (c,el)=>{ c.start=parseFloat(el.value); renderTimeline(); });
@@ -1218,7 +1558,7 @@ function duplicateSelected(){
     nc.start=c.start+c.duration; clips.push(nc);
   }
   recalcMain(); selectClip(nc.id); renderTimeline();
-  toast("Klip diduplikat ⧉");
+  toast("Klip diduplikat ⧉ — seret untuk memindahkannya");
 }
 function deleteSelected(){
   const c=selectedClip(); if(!c){ toast("Pilih klip dulu"); return; }
@@ -1228,6 +1568,21 @@ function deleteSelected(){
   selectedId=null; recalcMain(); renderAll();
   toast("Klip dihapus 🗑");
 }
+function splitClipInternal(c,t){
+  const offset=t-c.start;
+  if(offset<0.05 || offset>c.duration-0.05) return null;
+  const right=cloneClipObject(c);
+  right.name=c.name;
+  right.duration=c.duration-offset;
+  right.start=t;
+  if((c.kind==="main"||c.kind==="audio"||c.kind==="sfx"||c.kind==="overlayVideo") && c.sourceDuration>0)
+    right.trimStart=c.trimStart+offset*effectiveRate(c);
+  c.duration=offset;
+  if(c.kind==="main"){
+    const idx=clips.indexOf(c); clips.splice(idx+1,0,right);
+  } else clips.push(right);
+  return right;
+}
 function splitAtPlayhead(){
   let c=selectedClip();
   if(!c || !isActive(c)) c=activeMain() || clips.find(isActive);
@@ -1235,18 +1590,64 @@ function splitAtPlayhead(){
   const offset=currentTime-c.start;
   if(offset<0.25 || offset>c.duration-0.25){ toast("Playhead terlalu dekat dengan ujung klip"); return; }
   pushHistory();
-  const right=cloneClipObject(c);
-  right.name=c.name;
-  right.duration=c.duration-offset;
-  right.start=currentTime;
-  if((c.kind==="main"||c.kind==="audio") && c.sourceDuration>0)
-    right.trimStart=c.trimStart+offset*(c.speed||1);
-  c.duration=offset;
-  if(c.kind==="main"){
-    const idx=clips.indexOf(c); clips.splice(idx+1,0,right);
-  } else clips.push(right);
+  const right=splitClipInternal(c,currentTime);
+  if(!right) return;
   recalcMain(); selectClip(right.id); renderTimeline();
-  toast("Klip dipotong di "+fmt(currentTime)+" ✂");
+  toast("Klip dipotong di "+fmt(currentTime)+" ✂ — seret hasil potongan untuk memindahkannya");
+}
+// Bekukan frame video pada playhead selama 2 detik (klip gambar diam)
+async function freezeAtPlayhead(){
+  const sel=selectedClip();
+  const src=(sel&&isActive(sel)&&(sel.kind==="main"||sel.kind==="overlayVideo"))? sel : activeMain();
+  if(!src){ toast("Posisikan playhead di atas video, lalu klik Freeze 🧊"); return; }
+  const asset=assetById(src.assetId);
+  const snap=document.createElement("canvas");
+  let sw=1280, sh=720;
+  if(asset?.kind==="video"&&src.el&&src.el.readyState>=2){ sw=src.el.videoWidth; sh=src.el.videoHeight; }
+  else if(asset?.kind==="image"&&asset.imgEl){ sw=asset.imgEl.naturalWidth; sh=asset.imgEl.naturalHeight; }
+  else { sw=cv.width; sh=cv.height; }
+  if(sw>1280){ sh=Math.round(sh*1280/sw); sw=1280; }
+  snap.width=sw; snap.height=sh;
+  const sctx=snap.getContext("2d");
+  const f=filterById(src.filterId||"none");
+  sctx.filter = f.css==="none"? "none": f.css;
+  try{
+    if(asset?.kind==="video"&&src.el&&src.el.readyState>=2) sctx.drawImage(src.el,0,0,sw,sh);
+    else if(asset?.kind==="image"&&asset.imgEl) sctx.drawImage(asset.imgEl,0,0,sw,sh);
+    else sctx.drawImage(cv,0,0,sw,sh);
+  }catch(e){ toast("Frame belum siap dibekukan — tekan ▶ sebentar lalu coba lagi"); return; }
+  sctx.filter="none";
+  const blob=await new Promise(r=>snap.toBlob(r,"image/png"));
+  if(!blob){ toast("Gagal membuat freeze frame"); return; }
+
+  pushHistory();
+  const url=URL.createObjectURL(blob);
+  const fAsset={id:uid(),kind:"image",name:"🧊 Freeze "+fmt(currentTime),url,remote:false,duration:2,imgEl:null,width:sw,height:sh,pendingAdd:false};
+  const img=new Image();
+  await new Promise(res=>{ img.onload=res; img.onerror=res; img.src=url; });
+  fAsset.imgEl=img; assets.push(fAsset);
+
+  const offset=currentTime-src.start;
+  const fc=baseClip(src.kind);
+  fc.name=fAsset.name; fc.assetId=fAsset.id; fc.duration=2; fc.sourceDuration=0; fc.filterId="none";
+  fc.opacity=src.opacity??1;
+  if(src.kind==="main"){
+    const idx=clips.indexOf(src);
+    if(offset>0.25 && offset<src.duration-0.25){
+      splitClipInternal(src,currentTime);
+      clips.splice(clips.indexOf(src)+1,0,fc);
+    } else if(offset<=0.25){
+      clips.splice(idx,0,fc);
+    } else {
+      clips.splice(idx+1,0,fc);
+    }
+  } else {
+    if(offset>0.25 && offset<src.duration-0.25) splitClipInternal(src,currentTime);
+    fc.start=currentTime; fc.scale=src.scale||1; fc.x=src.x||0; fc.y=src.y||0; fc.rotation=src.rotation||0; fc.flipH=!!src.flipH;
+    clips.push(fc);
+  }
+  recalcMain(); selectClip(fc.id); renderAssets(); renderAll();
+  toast("Freeze 2 detik ditambahkan 🧊 — seret klipnya untuk memindah / ke Video Bawah");
 }
 
 /* ---------------- Mesin putar & gambar ---------------- */
@@ -1258,25 +1659,36 @@ function fadeFactor(c){
   if(c.fadeOut>0 && remain<c.fadeOut) f=Math.min(f, clamp(remain/c.fadeOut,0,1));
   return f;
 }
+function audioFadeFactor(c){
+  const t=currentTime-c.start;
+  let f=1;
+  if(c.aFadeIn>0 && t<c.aFadeIn) f=Math.min(f,clamp(t/c.aFadeIn,0,1));
+  const remain=c.start+c.duration-currentTime;
+  if(c.aFadeOut>0 && remain<c.aFadeOut) f=Math.min(f,clamp(remain/c.aFadeOut,0,1));
+  return f;
+}
 function desiredVolume(c){
-  return clamp((c.volume??1)*masterVol,0,1);
+  if(c.muted) return 0;
+  return clamp((c.volume??1)*masterVol*audioFadeFactor(c),0,1);
 }
 function syncMedia(){
   for(const c of clips){
     if(!c.el) continue;
     const el=c.el;
     const active=isActive(c);
-    const speed=c.kind==="audio"?1:(c.speed||1);
+    const speed=effectiveRate(c);
     const local=c.trimStart+ (currentTime-c.start)*speed;
     if(el._gain) el._gain.gain.value=desiredVolume(c); else { try{ el.volume=desiredVolume(c); }catch(e){} }
     if(active){
       el.playbackRate=speed;
+      if("preservesPitch" in el) el.preservesPitch = !(c.pitch && c.pitch!==1);
+      else if("mozPreservesPitch" in el) el.mozPreservesPitch = !(c.pitch && c.pitch!==1);
       if(Math.abs(el.currentTime-local)>0.4){ try{ el.currentTime=local; }catch(e){} }
       if(playing && el.paused) el.play().catch(()=>{});
     } else {
       if(!el.paused) el.pause();
       // saat scrubbing/jeda, posisikan video aktif agar frame tepat
-      if(!playing && c.kind==="main" && el.tagName==="VIDEO" && Math.abs(el.currentTime-local)>0.06){
+      if(!playing && (c.kind==="main"||c.kind==="overlayVideo") && el.tagName==="VIDEO" && Math.abs(el.currentTime-local)>0.06){
         try{ el.currentTime=local; }catch(e){}
       }
     }
@@ -1312,6 +1724,26 @@ function drawFrame(){
       ctx.drawImage(media,-mw*base/2,-mh*base/2,mw*base,mh*base);
       ctx.restore(); ctx.filter="none";
     }
+  }
+
+  // klip Video Bawah (overlay/PiP di atas video utama)
+  for(const c of clips){
+    if(c.kind!=="overlayVideo" || !isActive(c)) continue;
+    const asset=assetById(c.assetId);
+    let media=null, mw=0, mh=0;
+    if(asset?.kind==="video" && c.el && c.el.readyState>=2){ media=c.el; mw=c.el.videoWidth; mh=c.el.videoHeight; }
+    else if(asset?.kind==="image" && asset.imgEl){ media=asset.imgEl; mw=asset.imgEl.naturalWidth; mh=asset.imgEl.naturalHeight; }
+    if(!media || !mw || !mh) continue;
+    ctx.save();
+    ctx.globalAlpha=clamp((c.opacity??1)*fadeFactor(c),0,1);
+    const ff=filterById(c.filterId||"none");
+    ctx.filter = ff.css==="none"? "none": ff.css;
+    ctx.translate(W/2+(c.x||0), H/2+(c.y||0));
+    ctx.rotate((c.rotation||0)*Math.PI/180);
+    if(c.flipH) ctx.scale(-1,1);
+    const baseB=Math.min(W/mw,H/mh)*(c.scale||1);
+    ctx.drawImage(media,-mw*baseB/2,-mh*baseB/2,mw*baseB,mh*baseB);
+    ctx.restore(); ctx.filter="none";
   }
 
   // overlay & teks aktif
@@ -1481,6 +1913,7 @@ $("btnAddTextQuick").onclick=()=>addTextClip({text:"Teks Baru",fontSize:52,color
 
 /* ---------------- Toolbar timeline ---------------- */
 $("btnSplit").onclick=splitAtPlayhead;
+$("btnFreeze").onclick=freezeAtPlayhead;
 $("btnDup").onclick=duplicateSelected;
 $("btnDelete").onclick=deleteSelected;
 $("btnUndo").onclick=undo;
@@ -1653,12 +2086,14 @@ document.addEventListener("keydown",e=>{
   else if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="d"){ e.preventDefault(); duplicateSelected(); }
   else if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="b"){ e.preventDefault(); splitAtPlayhead(); }
   else if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="z"){ e.preventDefault(); e.shiftKey? redo(): undo(); }
+  else if(e.key.toLowerCase()==="f" && !e.ctrlKey && !e.metaKey){ freezeAtPlayhead(); }
   else if(e.key==="Escape"){ $("propsPanel").classList.remove("mobile-open"); if(!exporting) $("exportModal").classList.remove("open"); }
 });
 
 /* ---------------- Init ---------------- */
 renderFilters();
 renderStickers();
+renderSfxGrid();
 renderAssets();
 renderTimeline();
 renderProps();
