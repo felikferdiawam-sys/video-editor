@@ -30,7 +30,9 @@ python3 -m http.server 8000
 # buka http://localhost:8000
 ```
 
-> ⚠️ Diperlukan **koneksi internet** saat pertama membuka, karena FFmpeg.wasm dimuat dari CDN (jsdelivr & unpkg). Setelah itu semua proses berjalan lokal.
+> ⚠️ **Jangan buka `index.html` langsung (double-click / file://).** Browser memblokir Web Worker dari origin `null` sehingga FFmpeg gagal dimuat. Buka lewat server lokal (langkah di bawah) atau lewat GitHub Pages.
+>
+> ✅ **Tidak perlu internet lagi** — semua file FFmpeg (termasuk `ffmpeg-core.wasm` ±32 MB) sudah disimpan lokal di folder `vendor/`. Aplikasi berjalan 100% offline.
 
 ### Langkah editing
 1. Pilih file video → **Muat & Ekstrak Audio** (tunggu progress sampai "Audio diekstrak").
@@ -65,10 +67,14 @@ File `.nojekyll` sudah disertakan agar GitHub Pages tidak memproses file dengan 
 ```
 index.html   — tampilan (UI)
 styles.css   — gaya (dark theme)
-app.js       — logika: Web Audio API, FFmpeg.wasm, efek prosedural, timeline, export
+app.js       — logika: Web Audio API, FFmpeg, efek prosedural, timeline, export
+vendor/      — FFmpeg.wasm lengkap (ffmpeg-core.js/.wasm, ffmpeg & util ESM) — 100% offline
 README.md    — file ini
 .nojekyll    — matikan Jekyll di GitHub Pages
+push-to-github.sh — skrip bantu push ke GitHub lewat git
 ```
+
+> Catatan ukuran repo: `vendor/core/ffmpeg-core.wasm` ±32 MB (masih jauh di bawah batas GitHub 100 MB/file). Upload pertama akan terasa agak lama — itu normal.
 
 ## 🔒 Privasi
 Semua pemrosesan dilakukan di browser Anda. Tidak ada video/audio yang dikirim ke server mana pun.
