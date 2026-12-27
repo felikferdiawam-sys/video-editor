@@ -1,0 +1,4 @@
+# File WASM 32MB melebihi batas upload web GitHub (25MB).
+# Isi otomatis via CDN saat runtime. Untuk full-offline: push via git lalu
+# hapus baris ini dan commit vendor/core/ffmpeg-core.wasm
+vendor/core/ffmpeg-core.wasm

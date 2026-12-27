@@ -187,7 +187,7 @@ function scheduleClip(ctx, track, fromTime, toTime, dest, whenBase){
     g.setValueAtTime(1, tStart);
     g.linearRampToValueAtTime(0, whenT1);
   }
-  try{ src.start(whenBase + playStart, Math.max(0,bufferOffset), timelineDur); }catch(e){ /* noop */ }
+  try{ src.start(whenBase + playStart, Math.max(0,bufferOffset)); src.stop(whenBase + playEnd); }catch(e){ /* noop */ }
   return [src];
 }
 
@@ -230,7 +230,16 @@ async function play(){
   }
   state.scheduled.push({ master: input, sources });
   state.startCtxTime=ctx.currentTime; state.startOffset=state.playhead; state.isPlaying=true;
-  if(state.videoURL){ const v=$('video'); v.currentTime=state.playhead; v.muted=true; v.play().catch(()=>{}); }
+  const orig=state.tracks.find(t=>t.type==='original');
+  if(state.videoURL){
+    const v=$('video');
+    const sync = orig && orig.syncVideo!==false;
+    const vt = sync ? Math.max(0,(state.playhead - orig.start)*orig.speed) : state.playhead;
+    v.muted=true;
+    v.playbackRate = sync ? clamp(orig.speed,0.0625,16) : 1;
+    try{ v.currentTime = vt; }catch(e){}
+    v.play().catch(()=>{});
+  }
   updatePlayBtn(); tick();
 }
 
@@ -239,6 +248,12 @@ function tick(){
   const ctx=getCtx();
   const now=state.startOffset + (ctx.currentTime - state.startCtxTime);
   state.playhead=now; updatePlayhead(); updateTime();
+  // koreksi drift preview video
+  const v=$('video'); const orig=state.tracks.find(t=>t.type==='original');
+  if(v && state.videoURL && orig && orig.syncVideo!==false && !v.paused){
+    const exp=(now - orig.start)*orig.speed;
+    if(exp>=0 && Math.abs(v.currentTime-exp)>0.4){ try{ v.currentTime=exp; }catch(e){} }
+  }
   if(now>=state.totalDuration){ fullStop(true); return; }
   state.rafId=requestAnimationFrame(tick);
 }
@@ -261,7 +276,7 @@ function fullStop(reset){
 function seek(t){
   t=clamp(t,0,state.totalDuration);
   if(state.isPlaying){ pausePlayback(); state.playhead=t; play(); }
-  else { state.playhead=t; updatePlayhead(); updateTime(); const v=$('video'); if(v&&state.videoURL) v.currentTime=t; }
+  else { state.playhead=t; updatePlayhead(); updateTime(); const v=$('video'); if(v&&state.videoURL){ const orig=state.tracks.find(tt=>tt.type==='original'); const sync=orig&&orig.syncVideo!==false; try{ v.currentTime = sync? Math.max(0,(t-orig.start)*orig.speed) : t; v.playbackRate = sync? clamp(orig.speed,0.0625,16):1; }catch(e){} } }
 }
 
 /* ---------------- offline render + export ---------------- */
@@ -303,18 +318,34 @@ function download(blob, name){
 function setProgress(p){ const w=$('progressWrap'); if(p<=0){ w.classList.add('hidden'); $('progressBar').style.width='0%'; return; } w.classList.remove('hidden'); $('progressBar').style.width=(clamp(p,0,1)*100)+'%'; }
 function setBusy(b){ const hasAudio=!!state.originalBuffer||state.tracks.length>0; ['exportWavBtn','exportMp3Btn','exportMp4Btn'].forEach(id=>$(id).disabled=(!hasAudio||b)); $('loadBtn').disabled=b; }
 
+async function headOk(url){
+  try{ const r=await fetch(url,{method:'HEAD'}); return r.ok; }catch(e){ return false; }
+}
+
 async function ensureFFmpeg(){
   if(state.ffmpeg) return state.ffmpeg;
   if(state.ffmpegPromise) return state.ffmpegPromise;
-  log('Memuat FFmpeg (lokal, dari folder vendor/)...');
+  log('Memuat FFmpeg...');
   state.ffmpegPromise=(async()=>{
     try{
       const { FFmpeg } = await import('./vendor/ffmpeg/index.js');
-      const { fetchFile } = await import('./vendor/util/index.js');
+      const { toBlobURL, fetchFile } = await import('./vendor/util/index.js');
       const ffmpeg=new FFmpeg();
       ffmpeg.on('progress',({progress})=>setProgress(progress));
+      // Core lokal bila tersedia (git push penuh), kalau tidak unduh dari CDN sekali saja.
       const base=new URL('vendor/core/', window.location.href).href;
-      await ffmpeg.load({ coreURL: base+'ffmpeg-core.js', wasmURL: base+'ffmpeg-core.wasm' });
+      let coreURL, wasmURL;
+      const localReady = (await headOk(base+'ffmpeg-core.js')) && (await headOk(base+'ffmpeg-core.wasm'));
+      if(localReady){
+        log('Memakai FFmpeg core lokal (vendor/core/)');
+        coreURL = base+'ffmpeg-core.js'; wasmURL = base+'ffmpeg-core.wasm';
+      } else {
+        log('Mengunduh FFmpeg core (~32 MB) dari CDN — sekali saja, lalu ter-cache browser...');
+        const CDNB='https://unpkg.com/@ffmpeg/core@0.12.6/dist/esm';
+        coreURL = await toBlobURL(CDNB+'/ffmpeg-core.js','text/javascript');
+        wasmURL = await toBlobURL(CDNB+'/ffmpeg-core.wasm','application/wasm');
+      }
+      await ffmpeg.load({ coreURL, wasmURL });
       state.ffmpeg=ffmpeg; state.fetchFile=fetchFile; log('FFmpeg siap ✓','ok'); return ffmpeg;
     }catch(e){ log('Gagal memuat FFmpeg: '+((e&&e.message)?e.message:e),'err'); throw e; }
   })();
@@ -390,6 +421,19 @@ async function exportMp4(){
     const wav=audioBufferToWav(buf);
     await ffmpeg.writeFile('in.mp4', await state.fetchFile(state.videoFile));
     await ffmpeg.writeFile('in.wav', await state.fetchFile(wav));
+
+    // kecepatan video mengikuti track "Audio Video" (agar teks & suara tetap sinkron)
+    const origTrack=state.tracks.find(t=>t.type==='original');
+    const vSpeed=(origTrack && origTrack.syncVideo!==false) ? origTrack.speed : 1;
+    if(Math.abs(vSpeed-1) > 1e-6){
+      log('Menyesuaikan kecepatan video ke '+vSpeed.toFixed(2)+'x (setpts)...');
+      await ffmpeg.exec(['-i','in.mp4','-i','in.wav','-vf','setpts=PTS/'+vSpeed,'-c:v','libx264','-preset','veryfast','-crf','23','-c:a','aac','-map','0:v:0','-map','1:a:0','-shortest','out3.mp4']);
+      const data=await ffmpeg.readFile('out3.mp4');
+      download(new Blob([u8ToArrayBuffer(data)],{type:'video/mp4'}),'hasil-edit.mp4');
+      log('MP4 diekspor ✓ (video '+vSpeed.toFixed(2)+'x)','ok');
+      setBusy(false); setProgress(0); return;
+    }
+
     log('Menggabungkan audio ke video (MP4)...');
     try{
       await ffmpeg.exec(['-i','in.mp4','-i','in.wav','-c:v','copy','-c:a','aac','-map','0:v:0','-map','1:a:0','-shortest','out.mp4']);
@@ -412,7 +456,7 @@ function makeTrack(opts){
   return Object.assign({
     id:++trackSeq, name:'', type:'effect', effectType:null, buffer:null,
     start:0, length:null, volume:1, pan:0, fadeIn:0, fadeOut:0,
-    low:0, mid:0, high:0, reverb:0, speed:1, pitch:0, loop:true, mute:false, solo:false
+    low:0, mid:0, high:0, reverb:0, speed:1, pitch:0, loop:true, mute:false, solo:false, syncVideo:true
   }, opts);
 }
 
@@ -439,6 +483,29 @@ function numRow(items){
     wrap.appendChild(lab); wrap.appendChild(inp); row.appendChild(wrap);
   }
   return row;
+}
+
+function onSpeedInput(track, sNew, row){
+  if(!(sNew>0)) sNew=0.25;
+  const sOld = track.speed;
+  // untuk track video asli: pertahankan rentang buffer yang sama (panjang clip ikut skala)
+  if(track.type==='original' && track.syncVideo!==false && track.length!=null){
+    track.length = track.length * sOld / sNew;
+    const inputs=row.querySelectorAll('.num-row input');
+    if(inputs[1]) inputs[1].value = track.length.toFixed(3);
+  }
+  track.speed = sNew;
+  // update preview video
+  const v=$('video');
+  if(v && state.videoURL){
+    const sync = track.type==='original' && track.syncVideo!==false;
+    v.playbackRate = sync ? clamp(sNew,0.0625,16) : 1;
+    if(!state.isPlaying){
+      const vt = sync ? Math.max(0,(state.playhead - track.start)*track.speed) : state.playhead;
+      try{ v.currentTime = vt; }catch(e){}
+    }
+  }
+  computeDuration(); updateTimeline(); updateTotal();
 }
 
 function buildTrackRow(track){
@@ -475,9 +542,16 @@ function buildTrackRow(track){
     { label:'Reverb', min:0, max:1, step:0.02, value:track.reverb, unit:'', oninput:v=>{ track.reverb=v; } },
   ]));
   body.appendChild(sliderRow([
-    { label:'Speed', min:0.25, max:2, step:0.05, value:track.speed, unit:'x', oninput:v=>{ track.speed=v; } },
+    { label:'Speed', min:0.25, max:4, step:0.05, value:track.speed, unit:'x', oninput:v=>onSpeedInput(track, v, row) },
     { label:'Pitch', min:-12, max:12, step:0.5, value:track.pitch, unit:'st', oninput:v=>{ track.pitch=v; } },
   ]));
+  if(track.type==='original'){
+    const chk=document.createElement('label'); chk.className='check';
+    const cb=document.createElement('input'); cb.type='checkbox'; cb.checked=track.syncVideo!==false;
+    cb.onchange=()=>{ track.syncVideo=cb.checked; const v=$('video'); if(v&&state.videoURL){ v.playbackRate = cb.checked? clamp(track.speed,0.0625,16):1; } computeDuration(); updateTimeline(); };
+    chk.appendChild(cb); chk.appendChild(document.createTextNode(' 🎬 Video ikut kecepatan audio (sinkron)'));
+    body.appendChild(chk);
+  }
   if(track.type==='effect'){
     const chk=document.createElement('label'); chk.className='check';
     const cb=document.createElement('input'); cb.type='checkbox'; cb.checked=track.length==null;

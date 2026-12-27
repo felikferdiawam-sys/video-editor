@@ -9,7 +9,8 @@ Cocok untuk menambahkan efek suara (hujan, angin, burung, ombak, guntur, api, ja
 - **Ekstrak audio dari video** (via FFmpeg.wasm) — mendukung MP4, MKV, WebM, dll.
 - **Efek suara prosedural** — dibuat otomatis di browser: Hujan 🌧️, Angin 🌬️, Burung 🐦, Ombak 🌊, Guntur ⛈️, Api 🔥, Jangkrik 🦗, Kerumunan 👥
 - **Upload efek sendiri** — mp3/wav jadi track baru.
-- **Multi-track timeline** — setiap track punya: mulai/panjang (s), volume, pan L/R, fade in/out, EQ 3-band (Low/Mid/High), Reverb, Speed, Pitch.
+- **Sync kecepatan video ↔ audio** — ubah **Speed** pada track "Audio Video", maka video (preview dan hasil export MP4) ikut menyesuaikan; panjang clip otomatis di-skala agar seluruh konten audio tetap dipakai. Teks/subtitle di video tetap sinkron dengan suara (video di-*re-encode* otomatis dengan `setpts` saat kecepatan ≠ 1x). Bisa dimatikan lewat checkbox **🎬 Video ikut kecepatan audio**.
+- **Multi-track timeline** — setiap track punya: mulai/panjang (s), volume, pan L/R, fade in/out, EQ 3-band (Low/Mid/High), Reverb, Speed (0.25×–4×), Pitch.
 - **Mute / Solo / Split** di playhead — split memotong satu track jadi dua, hapus bagian yang tidak diinginkan untuk memotong audio.
 - **Master controls** — Master volume, EQ 3-band, dan **Noise Reduction** (high-pass 120 Hz + gate).
 - **Export**:
@@ -30,9 +31,9 @@ python3 -m http.server 8000
 # buka http://localhost:8000
 ```
 
-> ⚠️ **Jangan buka `index.html` langsung (double-click / file://).** Browser memblokir Web Worker dari origin `null` sehingga FFmpeg gagal dimuat. Buka lewat server lokal (langkah di bawah) atau lewat GitHub Pages.
+> ⚠️ **Jangan buka `index.html` langsung (double-click / file://).** Browser memblokir Web Worker sehingga FFmpeg gagal dimuat. Buka lewat server lokal atau GitHub Pages.
 >
-> ✅ **Tidak perlu internet lagi** — semua file FFmpeg (termasuk `ffmpeg-core.wasm` ±32 MB) sudah disimpan lokal di folder `vendor/`. Aplikasi berjalan 100% offline.
+> ℹ️ **Koneksi internet dibutuhkan sekali** untuk mengunduh `ffmpeg-core.wasm` (~32 MB) dari CDN (unpkg.com) — sekali saja, lalu ter-cache browser. Worker FFmpeg tetap dimuat dari folder `vendor/` lokal (itu yang memperbaiki error cross-origin). File WASM **tidak dimasukkan ke repo** karena melebihi batas upload web GitHub (25 MB).
 
 ### Langkah editing
 1. Pilih file video → **Muat & Ekstrak Audio** (tunggu progress sampai "Audio diekstrak").
@@ -68,13 +69,13 @@ File `.nojekyll` sudah disertakan agar GitHub Pages tidak memproses file dengan 
 index.html   — tampilan (UI)
 styles.css   — gaya (dark theme)
 app.js       — logika: Web Audio API, FFmpeg, efek prosedural, timeline, export
-vendor/      — FFmpeg.wasm lengkap (ffmpeg-core.js/.wasm, ffmpeg & util ESM) — 100% offline
+vendor/      — FFmpeg lokal (worker + core .js). WASM TIDAK disertakan (diunduh CDN saat runtime; lihat di bawah)
 README.md    — file ini
 .nojekyll    — matikan Jekyll di GitHub Pages
 push-to-github.sh — skrip bantu push ke GitHub lewat git
 ```
 
-> Catatan ukuran repo: `vendor/core/ffmpeg-core.wasm` ±32 MB (masih jauh di bawah batas GitHub 100 MB/file). Upload pertama akan terasa agak lama — itu normal.
+> **Full-offline (opsional, butuh git):** `ffmpeg-core.wasm` sengaja tidak ada di repo (batas upload web GitHub 25 MB). Jika ingin 100% offline, download `https://unpkg.com/@ffmpeg/core@0.12.6/dist/esm/ffmpeg-core.wasm` ke `vendor/core/ffmpeg-core.wasm`, hapus baris `vendor/core/ffmpeg-core.wasm` dari `.gitignore`, lalu **push via git** (`bash push-to-github.sh <user> <repo>`). Aplikasi otomatis mendeteksi keberadaan file lokal dan memakainya.
 
 ## 🔒 Privasi
 Semua pemrosesan dilakukan di browser Anda. Tidak ada video/audio yang dikirim ke server mana pun.
