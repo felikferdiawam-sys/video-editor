@@ -232,6 +232,189 @@ function applyVideoSpeedToPreview(){
   if(!state.isPlaying){ try{ v.currentTime = videoTimeFor(state.playhead); }catch(e){} }
 }
 
+/* ---------------- video FX: menu Edit Video ---------------- */
+const VF_DEFAULTS = { brightness:1, contrast:1, saturate:1, blur:0,
+  grayscale:false, sepia:false, negate:false, vignette:false, sharpen:false, grain:false,
+  snow:false, rain:false, fire:false, rays:false, lamps:false };
+const vfState = Object.assign({}, VF_DEFAULTS);
+const VF_TOGGLES = [
+  { key:'grayscale', label:'⬛ Hitam-Putih' },
+  { key:'sepia',     label:'🟤 Sepia' },
+  { key:'negate',    label:'🔄 Negatif' },
+  { key:'sharpen',   label:'🔪 Tajam' },
+  { key:'grain',     label:'🎞️ Grain Film' },
+];
+const VF_PARTICLES = [
+  { key:'rays',  label:'☀️ Sinar Matahari' },
+  { key:'lamps', label:'💡 Lampu Cahaya' },
+  { key:'snow',  label:'❄️ Salju' },
+  { key:'rain',  label:'🌧️ Hujan' },
+  { key:'fire',  label:'🔥 Bara Api' },
+];
+
+const vfParticles = { snow:[], rain:[], fire:[], t:0 };
+let vfLast = 0, grainPattern = null;
+
+function vfEnsure(arr, n, maker){ while(arr.length<n) arr.push(maker()); return arr; }
+function vfResetParticles(){ vfParticles.snow=[]; vfParticles.rain=[]; vfParticles.fire=[]; }
+
+function drawRays(ctx,W,H){
+  const t=vfParticles.t;
+  ctx.save(); ctx.globalCompositeOperation='screen';
+  const L=Math.hypot(W,H)*1.3, origins=[[0.74,-0.06],[0.94,-0.04],[0.55,-0.08]];
+  const baseA=[-1.05,-0.78,-1.3];
+  for(let i=0;i<3;i++){
+    const ang=baseA[i]+Math.sin(t*0.22+i*1.7)*0.12;
+    ctx.save(); ctx.translate(W*origins[i][0], H*origins[i][1]); ctx.rotate(ang);
+    const g=ctx.createLinearGradient(0,0,L,0);
+    g.addColorStop(0,'rgba(255,246,205,0.5)'); g.addColorStop(0.4,'rgba(255,246,205,0.14)'); g.addColorStop(1,'rgba(255,246,205,0)');
+    ctx.fillStyle=g; ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(L,-L*0.17); ctx.lineTo(L,L*0.17); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+function drawLamps(ctx,W,H){
+  const t=vfParticles.t, cols=['255,214,120','255,236,170','186,220,255'];
+  ctx.save(); ctx.globalCompositeOperation='lighter';
+  for(let i=0;i<3;i++){
+    const x=W*(0.20+0.30*i)+Math.sin(t*0.5+i*2.1)*W*0.055;
+    const y=H*(0.16+0.14*i)+Math.sin(t*0.37+i*1.6)*H*0.05;
+    const r=H*(0.17+0.05*Math.sin(t*0.8+i*2));
+    const g=ctx.createRadialGradient(x,y,0,x,y,r);
+    g.addColorStop(0,'rgba('+cols[i]+',0.55)'); g.addColorStop(0.4,'rgba('+cols[i]+',0.16)'); g.addColorStop(1,'rgba('+cols[i]+',0)');
+    ctx.fillStyle=g; ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill();
+  }
+  ctx.restore();
+}
+function drawSnow(ctx,W,H,dt){
+  vfEnsure(vfParticles.snow, Math.max(70,Math.floor(W*H/11000)), ()=>({x:Math.random(),y:Math.random(),r:0.8+Math.random()*2.4,vy:0.05+Math.random()*0.085,vx:(Math.random()-0.5)*0.02,seed:Math.random()*10,a:0.55+Math.random()*0.45}));
+  ctx.save(); ctx.fillStyle='#ffffff';
+  for(const p of vfParticles.snow){
+    p.y+=p.vy*dt; p.x+=(p.vx+Math.sin(vfParticles.t*0.8+p.seed)*0.01)*dt;
+    if(p.y>1.02){ p.y=-0.02; p.x=Math.random(); }
+    if(p.x>1.02)p.x=-0.02; else if(p.x<-0.02)p.x=1.02;
+    ctx.globalAlpha=p.a; ctx.beginPath(); ctx.arc(p.x*W,p.y*H,p.r*(H/360),0,Math.PI*2); ctx.fill();
+  }
+  ctx.restore();
+}
+function drawRain(ctx,W,H,dt){
+  vfEnsure(vfParticles.rain, 140, ()=>({x:Math.random(),y:Math.random(),vy:0.8+Math.random()*0.5,len:0.035+Math.random()*0.055,seed:Math.random()}));
+  ctx.save(); ctx.strokeStyle='rgba(178,198,228,0.6)'; ctx.lineWidth=Math.max(1,H/360*1.1); ctx.lineCap='round';
+  for(const p of vfParticles.rain){
+    const x=p.x*W, y=p.y*H, len=p.len*H;
+    ctx.globalAlpha=0.35+0.4*p.seed;
+    ctx.beginPath(); ctx.moveTo(x, y-len); ctx.lineTo(x+len*0.16, y); ctx.stroke();
+    p.y+=p.vy*dt; p.x+=0.075*dt;
+    if(p.y>1.05){ p.y=-0.05; p.x=Math.random(); }
+    if(p.x>1.05)p.x=-0.02;
+  }
+  ctx.restore();
+}
+function drawFire(ctx,W,H,dt){
+  vfEnsure(vfParticles.fire, 48, ()=>({x:Math.random(),y:1.02+Math.random()*0.15,vy:-(0.10+Math.random()*0.24),vx:(Math.random()-0.5)*0.05,seed:Math.random()*10,r:0.8+Math.random()*2.1,hue:12+Math.random()*38}));
+  ctx.save(); ctx.globalCompositeOperation='lighter';
+  for(const p of vfParticles.fire){
+    p.y+=p.vy*dt; p.x+=(p.vx+Math.sin(vfParticles.t*2.6+p.seed)*0.025)*dt;
+    if(p.y<-0.06){ p.y=1.03+Math.random()*0.1; p.x=Math.random(); }
+    const fl=0.55+0.45*Math.abs(Math.sin(vfParticles.t*7+p.seed*3));
+    ctx.fillStyle='hsla('+p.hue+',95%,58%,'+(0.72*fl)+')';
+    ctx.beginPath(); ctx.arc(p.x*W,p.y*H,p.r*(H/360)*(1.15-p.y*0.4)+0.6,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='hsla(46,100%,74%,'+(0.8*fl)+')';
+    ctx.beginPath(); ctx.arc(p.x*W,p.y*H,Math.max(0.5,p.r*(H/360)*0.45),0,Math.PI*2); ctx.fill();
+  }
+  ctx.restore();
+}
+function drawGrain(ctx,W,H){
+  if(!grainPattern){
+    const c=document.createElement('canvas'); c.width=c.height=140; const g=c.getContext('2d');
+    const id=g.createImageData(140,140);
+    for(let i=0;i<id.data.length;i+=4){ const v=(Math.random()*255)|0; id.data[i]=id.data[i+1]=id.data[i+2]=v; id.data[i+3]=255; }
+    g.putImageData(id,0,0); grainPattern=ctx.createPattern(c,'repeat');
+  }
+  ctx.save(); ctx.globalAlpha=0.09; ctx.translate(Math.random()*140,Math.random()*140);
+  ctx.fillStyle=grainPattern; ctx.fillRect(-140,-140,W+280,H+280); ctx.restore();
+}
+function vfDrawFrame(ctx,W,H,dt){
+  if(vfState.rays) drawRays(ctx,W,H);
+  if(vfState.lamps) drawLamps(ctx,W,H);
+  if(vfState.fire) drawFire(ctx,W,H,dt);
+  if(vfState.rain) drawRain(ctx,W,H,dt);
+  if(vfState.snow) drawSnow(ctx,W,H,dt);
+}
+
+function applyVfPreview(){
+  const v=$('video'); if(!v) return;
+  const f=['brightness('+vfState.brightness+')','contrast('+vfState.contrast+')','saturate('+vfState.saturate+')'];
+  if(vfState.blur>0) f.push('blur('+vfState.blur+'px)');
+  if(vfState.grayscale) f.push('grayscale(1)');
+  if(vfState.sepia) f.push('sepia(0.9)');
+  if(vfState.negate) f.push('invert(1)');
+  v.style.filter=f.join(' ');
+  const wrap=v.closest('.video-frame'); if(wrap) wrap.classList.toggle('vignette', vfState.vignette);
+  document.querySelectorAll('.vf-toggles button').forEach(b=>b.classList.toggle('on', !!vfState[b.dataset.key]));
+}
+
+function vfPreviewLoop(ts){
+  requestAnimationFrame(vfPreviewLoop);
+  const canvas=$('videoFxCanvas'); if(!canvas) return;
+  const want=vfState.snow||vfState.rain||vfState.fire||vfState.rays||vfState.lamps||vfState.grain;
+  if(!want){ if(!canvas.hidden) canvas.hidden=true; vfLast=0; return; }
+  const v=$('video');
+  const W=Math.max(2,v.videoWidth||640), H=Math.max(2,v.videoHeight||360);
+  if(canvas.width!==W||canvas.height!==H){ canvas.width=W; canvas.height=H; }
+  canvas.hidden=false;
+  const dt=Math.min(0.05, vfLast? (ts-vfLast)/1000 : 1/60); vfLast=ts;
+  const ctx=canvas.getContext('2d');
+  ctx.clearRect(0,0,W,H);
+  vfParticles.t+=dt;
+  vfDrawFrame(ctx,W,H,dt);
+  if(vfState.grain) drawGrain(ctx,W,H);
+}
+
+function buildVideoChain(vSpeed){
+  const c=[];
+  if(Math.abs(vSpeed-1)>1e-6) c.push('setpts=PTS/'+vSpeed);
+  if(vfState.brightness!==1||vfState.contrast!==1||vfState.saturate!==1)
+    c.push('eq=brightness='+(vfState.brightness-1).toFixed(3)+':contrast='+vfState.contrast.toFixed(3)+':saturation='+vfState.saturate.toFixed(3));
+  if(vfState.blur>0) c.push('boxblur='+vfState.blur.toFixed(1));
+  if(vfState.grayscale) c.push('hue=s=0');
+  if(vfState.sepia) c.push('colorchannelmixer=.393:.769:.189:0:.349:.686:.168:0:.272:.534:.131');
+  if(vfState.negate) c.push('negate');
+  if(vfState.sharpen) c.push('unsharp=5:5:1.2');
+  if(vfState.vignette) c.push('vignette=PI/3.2');
+  if(vfState.grain) c.push('noise=alls=14:allf=t+u');
+  return c.join(',');
+}
+function hasParticleFx(){ return vfState.snow||vfState.rain||vfState.fire||vfState.rays||vfState.lamps; }
+
+async function renderOverlayFrames(W,H,duration,fps,onProgress){
+  const OW=Math.max(2,Math.min(W,640)), OH=Math.max(2,Math.round(OW*H/W));
+  const ow=OW%2?OW-1:OW, oh=OH%2?OH-1:OH;
+  const cv=document.createElement('canvas'); cv.width=ow; cv.height=oh;
+  const ctx=cv.getContext('2d');
+  // render deterministik dari kondisi bersih
+  const backup={snow:vfParticles.snow, rain:vfParticles.rain, fire:vfParticles.fire, t:vfParticles.t};
+  vfParticles.snow=[]; vfParticles.rain=[]; vfParticles.fire=[]; vfParticles.t=0;
+  const frames=Math.ceil(duration*fps), dt=1/fps, files=[];
+  for(let i=0;i<frames;i++){
+    ctx.clearRect(0,0,ow,oh);
+    vfParticles.t+=dt;
+    vfDrawFrame(ctx,ow,oh,dt);
+    const blob=await new Promise(r=>cv.toBlob(r,'image/png'));
+    files.push(blob);
+    if(onProgress) onProgress((i+1)/frames);
+  }
+  vfParticles.snow=backup.snow; vfParticles.rain=backup.rain; vfParticles.fire=backup.fire; vfParticles.t=backup.t;
+  return files;
+}
+
+function vfResetAll(){
+  Object.assign(vfState, VF_DEFAULTS);
+  document.querySelectorAll('.vf-sliders input[type=range]').forEach(inp=>{ inp.value=inp.dataset.def; inp.dispatchEvent(new Event('input',{bubbles:true})); });
+  state.videoSpeed=1; const vs=$('videoSpeed'); if(vs){ vs.value='1'; $('videoSpeedVal').textContent='1.00×'; }
+  applyVfPreview(); applyVideoSpeedToPreview(); updateVideoSpeedUI();
+}
+
 /* ---------------- playback ---------------- */
 function activeTracks(){
   const solo=state.tracks.some(t=>t.solo);
@@ -484,35 +667,58 @@ async function exportMp4(){
     await ffmpeg.writeFile('in.mp4', await state.fetchFile(state.videoFile));
     await ffmpeg.writeFile('in.wav', await state.fetchFile(wav));
 
-    // kecepatan video = sync audio × pengali "Kecepatan Video"
+    // video: kecepatan efektif × filter warna/gambar × efek partikel (PNG overlay dirender di browser)
     const vSpeed=effectiveVideoSpeed();
-    if(Math.abs(vSpeed-1) > 1e-6){
-      log('Menyesuaikan kecepatan video ke '+vSpeed.toFixed(2)+'x (setpts)...');
-      progressStage('Menyesuaikan kecepatan video ('+vSpeed.toFixed(2)+'x, re-encode)…', false);
-      await ffmpeg.exec(['-i','in.mp4','-i','in.wav','-vf','setpts=PTS/'+vSpeed,'-c:v','libx264','-preset','veryfast','-crf','23','-c:a','aac','-map','0:v:0','-map','1:a:0','-shortest','out3.mp4']);
+    const chain=buildVideoChain(vSpeed);
+    const particleFx=hasParticleFx();
+
+    if(particleFx){
+      const vEl=$('video');
+      const W=(vEl&&vEl.videoWidth)?vEl.videoWidth:1280, H=(vEl&&vEl.videoHeight)?vEl.videoHeight:720;
+      const total=state.totalDuration||1;
+      const dur=Math.min(Math.max(total,0.5), 120);
+      if(total>120) log('Efek partikel dibatasi 120 detik pertama (akan di-loop) untuk menjaga performa.');
+      log('Merender efek video ('+dur.toFixed(1)+'s @10fps)...');
+      const frames=await renderOverlayFrames(W,H,dur,10, p=>setProgress(p*0.6,'Merender efek video… '+Math.round(p*100)+'%'));
+      progressStage('Menulis frame efek ke FFmpeg…', true);
+      for(let i=0;i<frames.length;i++){
+        await ffmpeg.writeFile('ov_'+String(i).padStart(4,'0')+'.png', await state.fetchFile(frames[i]));
+        frames[i]=null;
+      }
+      const pre=chain?chain+',':'';
+      const fc='[1:v]'+pre+'scale='+W+':'+H+'[gv];[0:v]format=rgba,scale='+W+':'+H+'[ov];[gv][ov]overlay=0:0[vout]';
+      log('Menggabungkan video + efek…');
+      progressStage('Menggabungkan video + efek (re-encode)…', false);
+      await ffmpeg.exec(['-framerate','10','-loop','1','-i','ov_%04d.png','-i','in.mp4','-i','in.wav','-filter_complex',fc,'-map','[vout]','-map','2:a','-c:v','libx264','-preset','veryfast','-crf','23','-c:a','aac','-shortest','out4.mp4']);
+      progressStage('Membaca hasil video…', true);
+      const data=await ffmpeg.readFile('out4.mp4');
+      download(new Blob([u8ToArrayBuffer(data)],{type:'video/mp4'}),'hasil-edit.mp4');
+      log('MP4 diekspor ✓ (dengan efek video)','ok');
+    } else if(chain){
+      log('Menerapkan edit video (re-encode H.264)...');
+      progressStage('Menerapkan edit video…', false);
+      await ffmpeg.exec(['-i','in.mp4','-i','in.wav','-vf',chain,'-c:v','libx264','-preset','veryfast','-crf','23','-c:a','aac','-map','0:v:0','-map','1:a:0','-shortest','out3.mp4']);
       progressStage('Membaca hasil video…', true);
       const data=await ffmpeg.readFile('out3.mp4');
       download(new Blob([u8ToArrayBuffer(data)],{type:'video/mp4'}),'hasil-edit.mp4');
-      log('MP4 diekspor ✓ (video '+vSpeed.toFixed(2)+'x)','ok');
-      progressDone();
-      setBusy(false); return;
+      log('MP4 diekspor ✓ (video diedit)','ok');
+    } else {
+      log('Menggabungkan audio ke video (MP4)...');
+      progressStage('Menggabungkan audio ke video…', true);
+      try{
+        await ffmpeg.exec(['-i','in.mp4','-i','in.wav','-c:v','copy','-c:a','aac','-map','0:v:0','-map','1:a:0','-shortest','out.mp4']);
+        const data=await ffmpeg.readFile('out.mp4');
+        download(new Blob([u8ToArrayBuffer(data)],{type:'video/mp4'}),'hasil-edit.mp4');
+      }catch(copyErr){
+        log('Video stream tidak bisa di-copy ('+(copyErr&&copyErr.message||copyErr)+'), mencoba re-encode H.264...');
+        try{ await ffmpeg.deleteFile('out.mp4'); }catch(_){}
+        progressStage('Re-encode video ke H.264…', false);
+        await ffmpeg.exec(['-i','in.mp4','-i','in.wav','-c:v','libx264','-preset','veryfast','-crf','23','-c:a','aac','-map','0:v:0','-map','1:a:0','-shortest','out2.mp4']);
+        const data=await ffmpeg.readFile('out2.mp4');
+        download(new Blob([u8ToArrayBuffer(data)],{type:'video/mp4'}),'hasil-edit.mp4');
+      }
+      log('MP4 diekspor ✓','ok');
     }
-
-    log('Menggabungkan audio ke video (MP4)...');
-    progressStage('Menggabungkan audio ke video…', true);
-    try{
-      await ffmpeg.exec(['-i','in.mp4','-i','in.wav','-c:v','copy','-c:a','aac','-map','0:v:0','-map','1:a:0','-shortest','out.mp4']);
-      const data=await ffmpeg.readFile('out.mp4');
-      download(new Blob([u8ToArrayBuffer(data)],{type:'video/mp4'}),'hasil-edit.mp4');
-    }catch(copyErr){
-      log('Video stream tidak bisa di-copy ('+(copyErr&&copyErr.message||copyErr)+'), mencoba re-encode H.264...');
-      try{ await ffmpeg.deleteFile('out.mp4'); }catch(_){}
-      progressStage('Re-encode video ke H.264…', false);
-      await ffmpeg.exec(['-i','in.mp4','-i','in.wav','-c:v','libx264','-preset','veryfast','-crf','23','-c:a','aac','-map','0:v:0','-map','1:a:0','-shortest','out2.mp4']);
-      const data=await ffmpeg.readFile('out2.mp4');
-      download(new Blob([u8ToArrayBuffer(data)],{type:'video/mp4'}),'hasil-edit.mp4');
-    }
-    log('MP4 diekspor ✓','ok');
     progressDone();
   }catch(e){ log('Export MP4 gagal: '+e.message,'err'); hideProgress(); }
   setBusy(false);
@@ -759,6 +965,34 @@ function init(){
     $('videoSpeedVal').textContent='1.00×';
     applyVideoSpeedToPreview(); updateVideoSpeedUI();
   };
+
+  // === Edit Video menu (di atas track Audio Video) ===
+  const vfSliderDefs=[
+    { label:'Kecerahan', key:'brightness', min:0.4, max:1.6, step:0.02, fmt:v=>v.toFixed(2) },
+    { label:'Kontras',   key:'contrast',   min:0.4, max:1.8, step:0.02, fmt:v=>v.toFixed(2) },
+    { label:'Saturasi',  key:'saturate',   min:0,   max:3,   step:0.02, fmt:v=>v.toFixed(2) },
+    { label:'Blur',      key:'blur',       min:0,   max:8,   step:0.1,  fmt:v=>v.toFixed(1)+'px' },
+  ];
+  const vfS=$('vfSliders');
+  for(const def of vfSliderDefs){
+    const c=document.createElement('label'); c.className='ctrl';
+    const lab=document.createElement('span'); lab.className='ctrl-label'; lab.textContent=def.label;
+    const val=document.createElement('span'); val.className='ctrl-val'; val.textContent=def.fmt(vfState[def.key]);
+    const inp=document.createElement('input'); inp.type='range'; inp.min=def.min; inp.max=def.max; inp.step=def.step; inp.value=vfState[def.key]; inp.dataset.def=vfState[def.key];
+    inp.addEventListener('input',()=>{ const v=parseFloat(inp.value); vfState[def.key]=v; val.textContent=def.fmt(v); applyVfPreview(); });
+    c.appendChild(lab); c.appendChild(inp); c.appendChild(val); vfS.appendChild(c);
+  }
+  const mkVfBtn=def=>{
+    const b=document.createElement('button'); b.textContent=def.label; b.dataset.key=def.key;
+    if(VF_PARTICLES.includes(def)) b.classList.add('particle');
+    b.onclick=()=>{ vfState[def.key]=!vfState[def.key]; applyVfPreview(); };
+    return b;
+  };
+  const vt=$('vfToggles'); for(const def of VF_TOGGLES) vt.appendChild(mkVfBtn(def));
+  const vp=$('vfParticles'); for(const def of VF_PARTICLES) vp.appendChild(mkVfBtn(def));
+  $('videoFxReset').onclick=vfResetAll;
+  applyVfPreview();
+  requestAnimationFrame(vfPreviewLoop);
 
   // preview = hasil edit, bukan file asli: kunci mute & pasang indikator
   const vel=$('video');

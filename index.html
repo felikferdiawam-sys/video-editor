@@ -23,18 +23,9 @@
       <h3>Preview — Hasil Edit</h3>
       <div class="video-frame">
         <video id="video" playsinline muted tabindex="-1"></video>
+        <canvas id="videoFxCanvas" class="fx-canvas"></canvas>
         <span class="preview-badge">✏️ Preview Hasil Edit</span>
         <span id="videoEndHint" class="video-end hidden">🎞️ Video berakhir — audio hasil edit masih berjalan…</span>
-      </div>
-      <div class="video-speed">
-        <div class="vs-row">
-          <span class="ctrl-label">🎞️ Kecepatan Video</span>
-          <span id="videoSpeedVal" class="ctrl-val">1.00×</span>
-          <button id="videoSpeedReset" class="mini vspeed-reset" title="Kembalikan ke 1.00×">↺ Reset</button>
-        </div>
-        <input type="range" id="videoSpeed" min="0.25" max="4" step="0.05" value="1" aria-label="Kecepatan video" />
-        <p class="hint">Hanya memengaruhi video (preview &amp; export MP4). Dikalikan di atas kecepatan track Audio Video. Contoh: audio 1.00× + video 0.80× → video 20% lebih lambat.</p>
-        <p id="videoSpeedEffective" class="vs-effective">Efektif untuk video: 1.00×</p>
       </div>
       <p class="hint">Preview ini memutar <b>hasil edit</b> — video disesuaikan kecepatan/retiming-nya dan audio yang terdengar adalah mix dari semua track (efek, EQ, volume, fade, reverb…), <b>bukan file asli</b>. Navigasikan dengan tombol Play/Stop dan klik timeline.</p>
     </section>
@@ -93,6 +84,36 @@
         </div>
       </div>
     </div>
+
+    <!-- MENU EDIT VIDEO (di atas track Audio Video) -->
+    <section class="card video-editor" id="videoEditorCard">
+      <div class="ve-head">
+        <h3>🎞️ Edit Video</h3>
+        <button id="videoFxReset" class="mini" title="Kembalikan semua editan video">↺ Reset Video</button>
+      </div>
+
+      <div class="video-speed">
+        <div class="vs-row">
+          <span class="ctrl-label">⚡ Kecepatan Video</span>
+          <span id="videoSpeedVal" class="ctrl-val">1.00×</span>
+          <button id="videoSpeedReset" class="mini vspeed-reset" title="Kembalikan ke 1.00×">↺ Reset</button>
+        </div>
+        <input type="range" id="videoSpeed" min="0.25" max="4" step="0.05" value="1" aria-label="Kecepatan video" />
+        <p id="videoSpeedEffective" class="vs-effective">Efektif untuk video: 1.00×</p>
+      </div>
+
+      <div class="vf-group">
+        <span class="vf-label">🎨 Warna &amp; Gambar</span>
+        <div id="vfSliders" class="vf-sliders"></div>
+        <div id="vfToggles" class="vf-toggles"></div>
+      </div>
+
+      <div class="vf-group">
+        <span class="vf-label">✨ Efek Cahaya &amp; Partikel <em>(preview di canvas, hasil ikut ke-export)</em></span>
+        <div id="vfParticles" class="vf-toggles"></div>
+      </div>
+      <p class="hint">Semua perubahan di atas ikut ke preview dan ke hasil <b>Export Video MP4</b>.</p>
+    </section>
 
     <div id="tracks" class="tracks"></div>
 
