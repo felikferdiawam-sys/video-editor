@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Video Sound Editor — Edit Suara dari Video</title>
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">🎚️ <span>Video Sound Editor</span></div>
+  <div class="filebox">
+    <input type="file" id="videoFile" accept="video/*,audio/*" />
+    <button id="loadBtn" class="btn primary" disabled>Muat &amp; Ekstrak Audio</button>
+    <span id="videoName" class="filename"></span>
+  </div>
+</header>
+
+<main class="layout">
+  <!-- KIRI: preview + tambah efek + master -->
+  <aside class="panel left">
+    <section class="card">
+      <h3>Preview Video</h3>
+      <video id="video" controls muted playsinline></video>
+      <p class="hint">Saat memutar preview, video diputar (dibisukan) agar sinkron dengan hasil edit suara.</p>
+    </section>
+
+    <section class="card">
+      <h3>Tambah Efek Suara</h3>
+      <p class="hint">Efek di-generate otomatis di browser (prosedural), tanpa file eksternal.</p>
+      <div id="addEffectBtns" class="effect-grid"></div>
+      <div class="upload-row">
+        <label class="upload-btn">📁 Upload efek sendiri
+          <input type="file" id="effectFile" accept="audio/*" />
+        </label>
+        <span class="hint">mp3 / wav → jadi satu track yang bisa di-split &amp; dihapus.</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h3>Master</h3>
+      <div id="masterControls" class="controls"></div>
+      <div class="field">
+        <label>Bitrate Export</label>
+        <select id="bitrate">
+          <option value="128">128 kbps</option>
+          <option value="192" selected>192 kbps</option>
+          <option value="256">256 kbps</option>
+          <option value="320">320 kbps</option>
+        </select>
+      </div>
+      <div class="exports">
+        <button id="exportWavBtn" class="btn" disabled>Export WAV</button>
+        <button id="exportMp3Btn" class="btn" disabled>Export MP3</button>
+        <button id="exportMp4Btn" class="btn" disabled>Export Video MP4</button>
+      </div>
+    </section>
+  </aside>
+
+  <!-- KANAN: timeline + track -->
+  <section class="panel right">
+    <div class="transport">
+      <button id="playBtn" class="btn primary" disabled>▶ Play</button>
+      <button id="stopBtn" class="btn" disabled>■ Stop</button>
+      <span id="timeDisplay" class="time">0:00</span>
+      <span class="sep">/</span>
+      <span id="totalDisplay" class="time">0:00</span>
+      <div class="zoom">
+        <label>Zoom</label>
+        <input type="range" id="zoom" min="50" max="300" value="100" />
+      </div>
+    </div>
+
+    <div class="timeline-wrap">
+      <div id="ruler" class="ruler"></div>
+      <div id="timeline" class="timeline">
+        <div id="timelineInner" class="timeline-inner">
+          <div id="playhead" class="playhead"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="tracks" class="tracks"></div>
+
+    <div id="progressWrap" class="progress-wrap hidden">
+      <div id="progressBar" class="progress-bar"></div>
+    </div>
+
+    <section class="card logcard">
+      <h3>Log / Status</h3>
+      <div id="status" class="status"></div>
+    </section>
+  </section>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>

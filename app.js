@@ -1,0 +1,659 @@
+'use strict';
+
+/* ============================================================
+   Video Sound Editor — client-side audio editor
+   Web Audio API + FFmpeg.wasm (procedural sound effects)
+   ============================================================ */
+
+const EFFECTS = {
+  rain:    '🌧️ Hujan',
+  wind:    '🌬️ Angin',
+  birds:   '🐦 Burung',
+  ocean:   '🌊 Ombak',
+  thunder: '⛈️ Guntur',
+  fire:    '🔥 Api',
+  cicada:  '🦗 Jangkrik',
+  crowd:   '👥 Kerumunan',
+};
+
+const state = {
+  videoFile: null,
+  videoURL: null,
+  originalBuffer: null,
+  sampleRate: 44100,
+  tracks: [],
+  effectCache: {},
+  master: { volume: 1, low: 0, mid: 0, high: 0, noiseReduce: false, gate: -40 },
+  bitrate: 192,
+  playhead: 0,
+  totalDuration: 0,
+  isPlaying: false,
+  audioCtx: null,
+  scheduled: [],
+  rafId: null,
+  startCtxTime: 0,
+  startOffset: 0,
+  ffmpeg: null,
+  fetchFile: null,
+  ffmpegPromise: null,
+  zoom: 100,
+};
+
+let trackSeq = 0;
+
+/* ---------------- helpers ---------------- */
+function $(id){ return document.getElementById(id); }
+function log(msg, cls){ const el=$('status'); const d=document.createElement('div'); if(cls)d.className=cls; d.textContent=msg; el.appendChild(d); el.scrollTop=el.scrollHeight; }
+function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
+function fmt(t){ if(!isFinite(t)||t<0)t=0; const m=Math.floor(t/60); const s=Math.floor(t%60); return m+':'+(s<10?'0':'')+s; }
+function fmtVal(v,unit){ if(unit==='dB') return (v>0?'+':'')+v.toFixed(1)+' dB'; if(unit==='s') return v.toFixed(2)+'s'; if(unit==='x') return v.toFixed(2)+'x'; if(unit==='st') return (v>0?'+':'')+v.toFixed(1)+' st'; if(unit===''||unit==null) return v.toFixed(2); return v; }
+function u8ToArrayBuffer(u8){ return u8.buffer.slice(u8.byteOffset, u8.byteOffset+u8.byteLength); }
+
+function getCtx(){
+  if(!state.audioCtx) state.audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+  if(state.audioCtx.state==='suspended') state.audioCtx.resume();
+  return state.audioCtx;
+}
+
+function fillWhite(buf){ for(let ch=0;ch<buf.numberOfChannels;ch++){ const d=buf.getChannelData(ch); for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1; } return buf; }
+function fillBrown(buf){ for(let ch=0;ch<buf.numberOfChannels;ch++){ const d=buf.getChannelData(ch); let last=0; for(let i=0;i<d.length;i++){ const w=Math.random()*2-1; last=(last+0.02*w)/1.02; d[i]=last*3.5; } } return buf; }
+
+function makeIR(ctx, dur=2.2, decay=3){
+  const rate=ctx.sampleRate, len=Math.floor(rate*dur);
+  const buf=ctx.createBuffer(2,len,rate);
+  for(let ch=0;ch<2;ch++){ const d=buf.getChannelData(ch); for(let i=0;i<len;i++){ const t=i/len; d[i]=(Math.random()*2-1)*Math.pow(1-t,decay); } }
+  return buf;
+}
+
+/* ---------------- procedural sound effects ---------------- */
+async function renderEffect(type, dur=6){
+  const sr=44100;
+  const off=new OfflineAudioContext(2, Math.ceil(sr*dur), sr);
+  const dest=off.destination;
+
+  if(type==='rain'){
+    const n=off.createBufferSource(); n.buffer=fillWhite(off.createBuffer(2,sr*dur,sr));
+    const hp=off.createBiquadFilter(); hp.type='highpass'; hp.frequency.value=600;
+    const bp=off.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=2200; bp.Q.value=0.5;
+    n.connect(hp); hp.connect(bp); bp.connect(dest); n.start();
+    for(let i=0;i<dur*10;i++){ const t=Math.random()*dur; const o=off.createOscillator(); o.type='sine'; o.frequency.value=2500+Math.random()*5000;
+      const g=off.createGain(); g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(0.04,t+0.002); g.gain.exponentialRampToValueAtTime(0.0001,t+0.06);
+      o.connect(g); g.connect(dest); o.start(t); o.stop(t+0.08); }
+  }
+  else if(type==='wind'){
+    const n=off.createBufferSource(); n.buffer=fillBrown(off.createBuffer(2,sr*dur,sr));
+    const lp=off.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=500; lp.Q.value=2;
+    const lfo=off.createOscillator(); lfo.frequency.value=0.1; const lfg=off.createGain(); lfg.gain.value=300; lfo.connect(lfg); lfg.connect(lp.frequency); lfo.start();
+    const g=off.createGain(); g.gain.value=0.7; const lfo2=off.createOscillator(); lfo2.frequency.value=0.07; const lvg=off.createGain(); lvg.gain.value=0.3; lfo2.connect(lvg); lvg.connect(g.gain); lfo2.start();
+    n.connect(lp); lp.connect(g); g.connect(dest); n.start();
+  }
+  else if(type==='birds'){
+    for(let i=0;i<dur*4;i++){ const t=Math.random()*dur; const o=off.createOscillator(); o.type='sine';
+      const f0=1800+Math.random()*2500; o.frequency.setValueAtTime(f0,t); o.frequency.exponentialRampToValueAtTime(f0*(1.2+Math.random()*0.6),t+0.05); o.frequency.exponentialRampToValueAtTime(f0*0.8,t+0.12);
+      const g=off.createGain(); g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(0.08,t+0.01); g.gain.exponentialRampToValueAtTime(0.0001,t+0.14);
+      o.connect(g); g.connect(dest); o.start(t); o.stop(t+0.16); }
+  }
+  else if(type==='ocean'){
+    const n=off.createBufferSource(); n.buffer=fillBrown(off.createBuffer(2,sr*dur,sr));
+    const lp=off.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=700;
+    const g=off.createGain(); g.gain.value=0.4; const lfo=off.createOscillator(); lfo.frequency.value=0.15; const lg=off.createGain(); lg.gain.value=0.35; lfo.connect(lg); lg.connect(g.gain); lfo.start();
+    n.connect(lp); lp.connect(g); g.connect(dest); n.start();
+  }
+  else if(type==='thunder'){
+    const n=off.createBufferSource(); n.buffer=fillBrown(off.createBuffer(2,sr*dur,sr));
+    const lp=off.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=200;
+    const g=off.createGain(); g.gain.value=0.5;
+    for(let i=0;i<Math.max(1,dur/4);i++){ const t=Math.random()*dur; g.gain.setValueAtTime(0.2,t); g.gain.linearRampToValueAtTime(0.9,t+0.3); g.gain.linearRampToValueAtTime(0.2,t+2); }
+    n.connect(lp); lp.connect(g); g.connect(dest); n.start();
+  }
+  else if(type==='fire'){
+    const n=off.createBufferSource(); n.buffer=fillBrown(off.createBuffer(2,sr*dur,sr));
+    const lp=off.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=400; const g=off.createGain(); g.gain.value=0.4; n.connect(lp); lp.connect(g); g.connect(dest); n.start();
+    for(let i=0;i<dur*30;i++){ const t=Math.random()*dur; const o=off.createOscillator(); o.type='square'; o.frequency.value=800+Math.random()*2000;
+      const cg=off.createGain(); cg.gain.setValueAtTime(0.05,t); cg.gain.exponentialRampToValueAtTime(0.0001,t+0.03); o.connect(cg); cg.connect(dest); o.start(t); o.stop(t+0.04); }
+  }
+  else if(type==='cicada'){
+    const o=off.createOscillator(); o.type='sawtooth'; o.frequency.value=4500;
+    const bp=off.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=4500; bp.Q.value=8;
+    const am=off.createGain(); am.gain.value=0.25; const lfo=off.createOscillator(); lfo.type='sine'; lfo.frequency.value=45; const lg=off.createGain(); lg.gain.value=0.25; lfo.connect(lg); lg.connect(am.gain); lfo.start();
+    o.connect(bp); bp.connect(am); am.connect(dest); o.start();
+  }
+  else if(type==='crowd'){
+    const n=off.createBufferSource(); n.buffer=fillBrown(off.createBuffer(2,sr*dur,sr));
+    const bp=off.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=700; bp.Q.value=0.7;
+    const g=off.createGain(); g.gain.value=0.6; const lfo=off.createOscillator(); lfo.frequency.value=0.3; const lg=off.createGain(); lg.gain.value=0.2; lfo.connect(lg); lg.connect(g.gain); lfo.start();
+    n.connect(bp); bp.connect(g); g.connect(dest); n.start();
+    for(let i=0;i<dur*2;i++){ const t=Math.random()*dur; const o=off.createOscillator(); o.type='sawtooth'; o.frequency.value=150+Math.random()*200;
+      const vg=off.createGain(); vg.gain.setValueAtTime(0,t); vg.gain.linearRampToValueAtTime(0.05,t+0.2); vg.gain.linearRampToValueAtTime(0,t+0.6); o.connect(vg); vg.connect(dest); o.start(t); o.stop(t+0.7); }
+  }
+  return off.startRendering();
+}
+
+/* ---------------- duration / timeline ---------------- */
+function computeDuration(){
+  let d = state.originalBuffer ? state.originalBuffer.duration : 10;
+  for(const t of state.tracks){
+    if(t.type==='original'){ const end=t.start+(t.length||0); if(end>d) d=end; }
+    else if(t.length!=null){ const end=t.start+t.length; if(end>d) d=end; }
+  }
+  state.totalDuration=d;
+  return d;
+}
+
+function scheduleClip(ctx, track, fromTime, toTime, dest, whenBase){
+  const total=state.totalDuration;
+  let clipStart=track.start, clipEnd = track.length!=null ? track.start+track.length : total;
+  clipStart=Math.max(0,clipStart); clipEnd=Math.min(total,clipEnd);
+  if(clipEnd<=clipStart) return [];
+  const playStart=Math.max(clipStart, fromTime);
+  const playEnd=Math.min(clipEnd, toTime);
+  if(playEnd<=playStart) return [];
+  const timelineDur=playEnd-playStart;
+  const buf=track.buffer; if(!buf) return [];
+
+  const src=ctx.createBufferSource();
+  src.buffer=buf; src.playbackRate.value=track.speed; src.detune.value=track.pitch*100;
+  if(track.type==='effect'){ src.loop=true; }
+
+  const bufferOffset = track.type==='effect'
+    ? (((playStart-clipStart)%buf.duration)+buf.duration)%buf.duration * track.speed
+    : (playStart-clipStart)*track.speed;
+
+  const fade=ctx.createGain();
+  const pan=ctx.createStereoPanner? ctx.createStereoPanner() : ctx.createGain();
+  if(pan.pan) pan.pan.value=track.pan;
+
+  const eqL=ctx.createBiquadFilter(); eqL.type='lowshelf'; eqL.frequency.value=200; eqL.gain.value=track.low;
+  const eqM=ctx.createBiquadFilter(); eqM.type='peaking'; eqM.frequency.value=1000; eqM.Q.value=1; eqM.gain.value=track.mid;
+  const eqH=ctx.createBiquadFilter(); eqH.type='highshelf'; eqH.frequency.value=4000; eqH.gain.value=track.high;
+
+  src.connect(fade);
+  if(track.reverb>0){
+    const conv=ctx.createConvolver(); conv.buffer=makeIR(ctx,2.2,3);
+    const wet=ctx.createGain(); wet.gain.value=track.reverb; const dry=ctx.createGain(); dry.gain.value=1;
+    fade.connect(dry); dry.connect(eqL); fade.connect(conv); conv.connect(wet); wet.connect(eqL);
+  } else { fade.connect(eqL); }
+  eqL.connect(eqM); eqM.connect(eqH); eqH.connect(pan); pan.connect(dest);
+
+  const whenT0 = whenBase + playStart;
+  const whenT1 = whenBase + playEnd;
+  const g=fade.gain; g.cancelScheduledValues(whenT0); g.setValueAtTime(1, whenT0);
+  if(track.fadeIn>0 && playStart < clipStart+track.fadeIn){
+    g.setValueAtTime(0, whenT0);
+    g.linearRampToValueAtTime(1, whenT0 + (clipStart+track.fadeIn - playStart));
+  }
+  if(track.fadeOut>0 && playEnd > clipEnd-track.fadeOut){
+    const tStart = whenT1 - (playEnd - (clipEnd-track.fadeOut));
+    g.setValueAtTime(1, tStart);
+    g.linearRampToValueAtTime(0, whenT1);
+  }
+  try{ src.start(whenBase + playStart, Math.max(0,bufferOffset), timelineDur); }catch(e){ /* noop */ }
+  return [src];
+}
+
+function buildMaster(ctx){
+  const input=ctx.createGain(); input.gain.value=1;
+  let node=input;
+  if(state.master.noiseReduce){
+    const hp=ctx.createBiquadFilter(); hp.type='highpass'; hp.frequency.value=120; hp.Q.value=0.7;
+    node.connect(hp); node=hp;
+    const comp=ctx.createDynamicsCompressor();
+    comp.threshold.value=state.master.gate; comp.knee.value=0; comp.ratio.value=12; comp.attack.value=0.003; comp.release.value=0.25;
+    node.connect(comp); node=comp;
+  }
+  const master=ctx.createGain(); master.gain.value=state.master.volume;
+  node.connect(master);
+  const eqL=ctx.createBiquadFilter(); eqL.type='lowshelf'; eqL.frequency.value=200; eqL.gain.value=state.master.low;
+  const eqM=ctx.createBiquadFilter(); eqM.type='peaking'; eqM.frequency.value=1000; eqM.Q.value=1; eqM.gain.value=state.master.mid;
+  const eqH=ctx.createBiquadFilter(); eqH.type='highshelf'; eqH.frequency.value=4000; eqH.gain.value=state.master.high;
+  master.connect(eqL); eqL.connect(eqM); eqM.connect(eqH);
+  return { input, tail:eqH };
+}
+
+/* ---------------- playback ---------------- */
+function activeTracks(){
+  const solo=state.tracks.some(t=>t.solo);
+  return state.tracks.filter(t=> !t.mute && (!solo || t.solo));
+}
+
+async function play(){
+  if(state.isPlaying) return;
+  const ctx=getCtx();
+  computeDuration();
+  if(state.totalDuration<=0) return;
+  const { input, tail } = buildMaster(ctx);
+  tail.connect(ctx.destination);
+  let sources=[];
+  for(const t of activeTracks()){
+    const s=scheduleClip(ctx, t, state.playhead, state.totalDuration, input, ctx.currentTime - state.playhead);
+    sources.push(...s);
+  }
+  state.scheduled.push({ master: input, sources });
+  state.startCtxTime=ctx.currentTime; state.startOffset=state.playhead; state.isPlaying=true;
+  if(state.videoURL){ const v=$('video'); v.currentTime=state.playhead; v.muted=true; v.play().catch(()=>{}); }
+  updatePlayBtn(); tick();
+}
+
+function tick(){
+  if(!state.isPlaying) return;
+  const ctx=getCtx();
+  const now=state.startOffset + (ctx.currentTime - state.startCtxTime);
+  state.playhead=now; updatePlayhead(); updateTime();
+  if(now>=state.totalDuration){ fullStop(true); return; }
+  state.rafId=requestAnimationFrame(tick);
+}
+
+function pausePlayback(){
+  if(!state.isPlaying) return;
+  state.isPlaying=false;
+  if(state.rafId) cancelAnimationFrame(state.rafId);
+  for(const grp of state.scheduled){ for(const s of grp.sources){ try{s.stop();}catch(e){} } try{grp.master.disconnect();}catch(e){} }
+  state.scheduled=[];
+  const v=$('video'); if(v) v.pause();
+  updatePlayBtn();
+}
+
+function fullStop(reset){
+  pausePlayback();
+  if(reset){ state.playhead=0; updatePlayhead(); updateTime(); }
+}
+
+function seek(t){
+  t=clamp(t,0,state.totalDuration);
+  if(state.isPlaying){ pausePlayback(); state.playhead=t; play(); }
+  else { state.playhead=t; updatePlayhead(); updateTime(); const v=$('video'); if(v&&state.videoURL) v.currentTime=t; }
+}
+
+/* ---------------- offline render + export ---------------- */
+async function renderOffline(){
+  computeDuration();
+  const total=state.totalDuration; const sr=state.sampleRate;
+  const off=new OfflineAudioContext(2, Math.max(1,Math.ceil(sr*total)), sr);
+  const { input, tail } = buildMaster(off);
+  tail.connect(off.destination);
+  for(const t of activeTracks()) scheduleClip(off, t, 0, total, input, 0);
+  return off.startRendering();
+}
+
+function audioBufferToWav(buffer){
+  const numCh=2, sr=buffer.sampleRate;
+  const ch0=buffer.getChannelData(0), ch1=buffer.numberOfChannels>1?buffer.getChannelData(1):ch0;
+  const len=ch0.length;
+  const out=new ArrayBuffer(44+len*numCh*2);
+  const view=new DataView(out);
+  const ws=(off,s)=>{ for(let i=0;i<s.length;i++) view.setUint8(off+i, s.charCodeAt(i)); };
+  ws(0,'RIFF'); view.setUint32(4,36+len*numCh*2,true); ws(8,'WAVE'); ws(12,'fmt ');
+  view.setUint32(16,16,true); view.setUint16(20,1,true); view.setUint16(22,numCh,true);
+  view.setUint32(24,sr,true); view.setUint32(28,sr*numCh*2,true); view.setUint16(32,numCh*2,true);
+  view.setUint16(34,16,true); ws(36,'data'); view.setUint32(40,len*numCh*2,true);
+  let offset=44;
+  for(let i=0;i<len;i++){
+    let s0=clamp(ch0[i],-1,1); view.setInt16(offset, s0<0?s0*0x8000:s0*0x7FFF, true); offset+=2;
+    let s1=clamp(ch1[i],-1,1); view.setInt16(offset, s1<0?s1*0x8000:s1*0x7FFF, true); offset+=2;
+  }
+  return new Blob([view], {type:'audio/wav'});
+}
+
+function download(blob, name){
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a'); a.href=url; a.download=name; document.body.appendChild(a); a.click();
+  setTimeout(()=>{ URL.revokeObjectURL(url); a.remove(); }, 1000);
+}
+
+function setProgress(p){ const w=$('progressWrap'); if(p<=0){ w.classList.add('hidden'); $('progressBar').style.width='0%'; return; } w.classList.remove('hidden'); $('progressBar').style.width=(clamp(p,0,1)*100)+'%'; }
+function setBusy(b){ const hasAudio=!!state.originalBuffer||state.tracks.length>0; ['exportWavBtn','exportMp3Btn','exportMp4Btn'].forEach(id=>$(id).disabled=(!hasAudio||b)); $('loadBtn').disabled=b; }
+
+async function ensureFFmpeg(){
+  if(state.ffmpeg) return state.ffmpeg;
+  if(state.ffmpegPromise) return state.ffmpegPromise;
+  log('Memuat FFmpeg (diperlukan untuk ekstrak & export)...');
+  state.ffmpegPromise=(async()=>{
+    try{
+      const { FFmpeg } = await import('https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/+esm');
+      const { toBlobURL, fetchFile } = await import('https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.1/+esm');
+      const ffmpeg=new FFmpeg();
+      ffmpeg.on('progress',({progress})=>setProgress(progress));
+      const base='https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd';
+      await ffmpeg.load({ coreURL: await toBlobURL(base+'/ffmpeg-core.js','text/javascript'), wasmURL: await toBlobURL(base+'/ffmpeg-core.wasm','application/wasm') });
+      state.ffmpeg=ffmpeg; state.fetchFile=fetchFile; log('FFmpeg siap ✓','ok'); return ffmpeg;
+    }catch(e){ log('Gagal memuat FFmpeg: '+e.message,'err'); throw e; }
+  })();
+  return state.ffmpegPromise;
+}
+
+async function extractAudio(file){
+  setBusy(true);
+  try{
+    const ffmpeg=await ensureFFmpeg();
+    log('Mengekstrak audio dari video...'); setProgress(0.05);
+    await ffmpeg.writeFile('in.mp4', await state.fetchFile(file));
+    await ffmpeg.exec(['-i','in.mp4','-vn','-acodec','pcm_s16le','-ar','44100','-ac','2','out.wav']);
+    const data=await ffmpeg.readFile('out.wav');
+    const ctx=getCtx();
+    let buf;
+    try{ buf=await ctx.decodeAudioData(u8ToArrayBuffer(data)); }
+    catch(e){ buf=await ctx.decodeAudioData(await file.arrayBuffer()); }
+    state.originalBuffer=buf; state.sampleRate=buf.sampleRate;
+    setProgress(1);
+    // add original track
+    const t=makeTrack({ type:'original', name:'🎞️ Audio Video', buffer:buf, start:0, length:buf.duration, loop:false });
+    state.tracks.unshift(t);
+    buildTrackRow(t); computeDuration(); updateTimeline(); updateTotal();
+    log('Audio diekstrak: '+fmt(buf.duration)+' ('+buf.numberOfChannels+' ch)','ok');
+    enableEditing(true);
+  }catch(e){
+    log('Gagal mengekstrak audio: '+(e&&e.message||e),'err');
+    setProgress(0);
+  }
+  setBusy(false);
+}
+
+async function exportWav(){
+  if(!state.originalBuffer && state.tracks.length===0){ log('Belum ada audio untuk diekspor.','err'); return; }
+  setBusy(true);
+  try{
+    log('Rendering mix...'); setProgress(0.1);
+    const buf=await renderOffline();
+    const wav=audioBufferToWav(buf);
+    download(wav,'hasil-edit.wav');
+    log('WAV diekspor ✓','ok');
+  }catch(e){ log('Export WAV gagal: '+e.message,'err'); }
+  setBusy(false); setProgress(0);
+}
+
+async function exportMp3(){
+  if(!state.originalBuffer && state.tracks.length===0){ log('Belum ada audio untuk diekspor.','err'); return; }
+  setBusy(true);
+  try{
+    const ffmpeg=await ensureFFmpeg();
+    log('Rendering mix...'); setProgress(0.1);
+    const buf=await renderOffline();
+    const wav=audioBufferToWav(buf);
+    await ffmpeg.writeFile('in.wav', await state.fetchFile(wav));
+    log('Encoding MP3 ('+state.bitrate+' kbps)...');
+    await ffmpeg.exec(['-i','in.wav','-c:a','libmp3lame','-b:a',state.bitrate+'k','out.mp3']);
+    const data=await ffmpeg.readFile('out.mp3');
+    download(new Blob([u8ToArrayBuffer(data)],{type:'audio/mpeg'}),'hasil-edit.mp3');
+    log('MP3 diekspor ✓','ok');
+  }catch(e){ log('Export MP3 gagal: '+e.message,'err'); }
+  setBusy(false); setProgress(0);
+}
+
+async function exportMp4(){
+  if(!state.videoFile){ log('Tidak ada file video untuk digabung.','err'); return; }
+  if(!state.originalBuffer && state.tracks.length===0){ log('Belum ada audio untuk diekspor.','err'); return; }
+  setBusy(true);
+  try{
+    const ffmpeg=await ensureFFmpeg();
+    log('Rendering mix audio...'); setProgress(0.1);
+    const buf=await renderOffline();
+    const wav=audioBufferToWav(buf);
+    await ffmpeg.writeFile('in.mp4', await state.fetchFile(state.videoFile));
+    await ffmpeg.writeFile('in.wav', await state.fetchFile(wav));
+    log('Menggabungkan audio ke video (MP4)...');
+    try{
+      await ffmpeg.exec(['-i','in.mp4','-i','in.wav','-c:v','copy','-c:a','aac','-map','0:v:0','-map','1:a:0','-shortest','out.mp4']);
+      const data=await ffmpeg.readFile('out.mp4');
+      download(new Blob([u8ToArrayBuffer(data)],{type:'video/mp4'}),'hasil-edit.mp4');
+    }catch(copyErr){
+      log('Video stream tidak bisa di-copy ('+(copyErr&&copyErr.message||copyErr)+'), mencoba re-encode H.264...');
+      try{ await ffmpeg.deleteFile('out.mp4'); }catch(_){}
+      await ffmpeg.exec(['-i','in.mp4','-i','in.wav','-c:v','libx264','-preset','veryfast','-crf','23','-c:a','aac','-map','0:v:0','-map','1:a:0','-shortest','out2.mp4']);
+      const data=await ffmpeg.readFile('out2.mp4');
+      download(new Blob([u8ToArrayBuffer(data)],{type:'video/mp4'}),'hasil-edit.mp4');
+    }
+    log('MP4 diekspor ✓','ok');
+  }catch(e){ log('Export MP4 gagal: '+e.message,'err'); }
+  setBusy(false); setProgress(0);
+}
+
+/* ---------------- tracks UI ---------------- */
+function makeTrack(opts){
+  return Object.assign({
+    id:++trackSeq, name:'', type:'effect', effectType:null, buffer:null,
+    start:0, length:null, volume:1, pan:0, fadeIn:0, fadeOut:0,
+    low:0, mid:0, high:0, reverb:0, speed:1, pitch:0, loop:true, mute:false, solo:false
+  }, opts);
+}
+
+function sliderRow(pairs){
+  const row=document.createElement('div'); row.className='ctrl-row';
+  for(const p of pairs){
+    const c=document.createElement('label'); c.className='ctrl';
+    const lab=document.createElement('span'); lab.className='ctrl-label'; lab.textContent=p.label;
+    const val=document.createElement('span'); val.className='ctrl-val'; val.textContent=fmtVal(p.value,p.unit);
+    const inp=document.createElement('input'); inp.type='range'; inp.min=p.min; inp.max=p.max; inp.step=p.step; inp.value=p.value;
+    inp.addEventListener('input',()=>{ const v=parseFloat(inp.value); val.textContent=fmtVal(v,p.unit); p.oninput(v); });
+    c.appendChild(lab); c.appendChild(inp); c.appendChild(val); row.appendChild(c);
+  }
+  return row;
+}
+
+function numRow(items){
+  const row=document.createElement('div'); row.className='num-row';
+  for(const it of items){
+    const wrap=document.createElement('div');
+    const lab=document.createElement('label'); lab.textContent=it.label;
+    const inp=document.createElement('input'); inp.type='number'; inp.step=it.step||0.1; inp.value=it.value; inp.min=0;
+    inp.addEventListener('input',()=>{ it.oninput(parseFloat(inp.value)||0); });
+    wrap.appendChild(lab); wrap.appendChild(inp); row.appendChild(wrap);
+  }
+  return row;
+}
+
+function buildTrackRow(track){
+  const row=document.createElement('div'); row.className='track-row'; row.dataset.id=track.id;
+  const head=document.createElement('div'); head.className='track-head';
+  const nm=document.createElement('div'); nm.className='tname'; nm.textContent=track.name;
+  const btns=document.createElement('div'); btns.className='tbtns';
+  const mute=document.createElement('button'); mute.className='mini'+(track.mute?' on':''); mute.textContent='M'; mute.title='Mute';
+  mute.onclick=()=>{ track.mute=!track.mute; mute.classList.toggle('on',track.mute); };
+  const solo=document.createElement('button'); solo.className='mini'+(track.solo?' on':''); solo.textContent='S'; solo.title='Solo';
+  solo.onclick=()=>{ track.solo=!track.solo; solo.classList.toggle('on',track.solo); };
+  const split=document.createElement('button'); split.className='mini'; split.textContent='✂'; split.title='Split di playhead';
+  split.onclick=()=>splitTrackAt(track, state.playhead);
+  const del=document.createElement('button'); del.className='mini del'; del.textContent='✕'; del.title='Hapus';
+  del.onclick=()=>{ state.tracks=state.tracks.filter(x=>x.id!==track.id); row.remove(); computeDuration(); updateTimeline(); updateTotal(); };
+  btns.appendChild(mute); btns.appendChild(solo); btns.appendChild(split); btns.appendChild(del);
+  head.appendChild(nm); head.appendChild(btns);
+
+  const body=document.createElement('div'); body.className='track-body';
+  body.appendChild(numRow([
+    { label:'Mulai (s)', value:track.start, oninput:v=>{ track.start=Math.max(0,v); computeDuration(); updateTimeline(); } },
+    { label:'Panjang (s)', value:track.length!=null?track.length:'', oninput:v=>{ track.length=v>0?v:null; computeDuration(); updateTimeline(); } },
+  ]));
+  body.appendChild(sliderRow([
+    { label:'Volume', min:0, max:2, step:0.05, value:track.volume, unit:'x', oninput:v=>{ track.volume=v; } },
+    { label:'Pan', min:-1, max:1, step:0.05, value:track.pan, unit:'', oninput:v=>{ track.pan=v; } },
+    { label:'Fade In', min:0, max:30, step:0.1, value:track.fadeIn, unit:'s', oninput:v=>{ track.fadeIn=v; } },
+    { label:'Fade Out', min:0, max:30, step:0.1, value:track.fadeOut, unit:'s', oninput:v=>{ track.fadeOut=v; } },
+  ]));
+  body.appendChild(sliderRow([
+    { label:'EQ Low', min:-12, max:12, step:0.5, value:track.low, unit:'dB', oninput:v=>{ track.low=v; } },
+    { label:'EQ Mid', min:-12, max:12, step:0.5, value:track.mid, unit:'dB', oninput:v=>{ track.mid=v; } },
+    { label:'EQ High', min:-12, max:12, step:0.5, value:track.high, unit:'dB', oninput:v=>{ track.high=v; } },
+    { label:'Reverb', min:0, max:1, step:0.02, value:track.reverb, unit:'', oninput:v=>{ track.reverb=v; } },
+  ]));
+  body.appendChild(sliderRow([
+    { label:'Speed', min:0.25, max:2, step:0.05, value:track.speed, unit:'x', oninput:v=>{ track.speed=v; } },
+    { label:'Pitch', min:-12, max:12, step:0.5, value:track.pitch, unit:'st', oninput:v=>{ track.pitch=v; } },
+  ]));
+  if(track.type==='effect'){
+    const chk=document.createElement('label'); chk.className='check';
+    const cb=document.createElement('input'); cb.type='checkbox'; cb.checked=track.length==null;
+    cb.onchange=()=>{ track.length = cb.checked? null : (state.totalDuration - track.start); track.loop = cb.checked; computeDuration(); updateTimeline(); };
+    chk.appendChild(cb); chk.appendChild(document.createTextNode(' Sampai akhir (loop)'));
+    body.appendChild(chk);
+  }
+
+  row.appendChild(head); row.appendChild(body);
+  $('tracks').appendChild(row);
+  updateTimeline();
+}
+
+async function addEffect(type){
+  if(!state.originalBuffer && state.tracks.length===0){ log('Muat video dulu untuk menambah efek.','err'); return; }
+  log('Membuat efek '+EFFECTS[type]+'...');
+  try{
+    let buf=state.effectCache[type];
+    if(!buf){ buf=await renderEffect(type,6); state.effectCache[type]=buf; }
+    const t=makeTrack({ type:'effect', effectType:type, name:EFFECTS[type], buffer:buf, start:0, length:null, loop:true });
+    state.tracks.push(t);
+    buildTrackRow(t); computeDuration(); updateTimeline(); updateTotal();
+    log('Efek '+EFFECTS[type]+' ditambahkan ✓','ok');
+  }catch(e){ log('Gagal membuat efek: '+e.message,'err'); }
+}
+
+async function addCustomEffect(file){
+  if(!state.originalBuffer && state.tracks.length===0){ log('Muat video dulu untuk menambah efek.','err'); return; }
+  log('Memuat efek kustom: '+file.name);
+  try{
+    const ctx=getCtx();
+    const ab=await file.arrayBuffer();
+    const buf=await ctx.decodeAudioData(ab);
+    const t=makeTrack({ type:'effect', effectType:'custom', name:'📁 '+file.name, buffer:buf, start:0, length:buf.duration, loop:false });
+    state.tracks.push(t);
+    buildTrackRow(t); computeDuration(); updateTimeline(); updateTotal();
+    log('Efek kustom ditambahkan ✓ ('+fmt(buf.duration)+', '+buf.numberOfChannels+'ch)','ok');
+  }catch(e){ log('Gagal memuat efek kustom: '+e.message,'err'); }
+}
+
+function rebuildTracksUI(){
+  const c=$('tracks'); c.innerHTML='';
+  for(const t of state.tracks) buildTrackRow(t);
+  updateTimeline();
+}
+
+function splitTrackAt(track, at){
+  const total=state.totalDuration;
+  const clipEnd = track.length!=null ? track.start+track.length : total;
+  if(at<=track.start+0.05 || at>=clipEnd-0.05){ log('Playhead harus di dalam track untuk split.','err'); return; }
+  const base={...track}; delete base.id;
+  const left=makeTrack({ ...base, length: at-track.start });
+  const right=makeTrack({ ...base, start: at, length: track.length!=null ? (track.start+track.length)-at : null });
+  const idx=state.tracks.findIndex(x=>x.id===track.id);
+  state.tracks.splice(idx,1,left,right);
+  rebuildTracksUI();
+  log('Track di-split di '+fmt(at)+' (hapus salah satu bagian untuk memotong)','ok');
+}
+
+/* ---------------- timeline render ---------------- */
+function updateTimeline(){
+  computeDuration();
+  const total=state.totalDuration||1;
+  const inner=$('timelineInner');
+  // remove old bars
+  inner.querySelectorAll('.bar').forEach(b=>b.remove());
+  const rowH=46;
+  inner.style.minHeight=(Math.max(1,state.tracks.length)*rowH)+'px';
+  state.tracks.forEach((t,idx)=>{
+    const clipEnd = t.length!=null ? t.start+t.length : total;
+    const left=(t.start/total)*100;
+    const width=((clipEnd-t.start)/total)*100;
+    const bar=document.createElement('div');
+    bar.className='bar '+(t.type==='effect'?'effect':'');
+    bar.style.left=left+'%'; bar.style.width=Math.max(1,width)+'%';
+    bar.style.top=(idx*rowH+6)+'px';
+    bar.textContent=t.name + (t.type==='effect'?' 🔁':'');
+    inner.appendChild(bar);
+  });
+  renderRuler(total);
+}
+
+function renderRuler(total){
+  const r=$('ruler'); r.innerHTML='';
+  const step = total>120?30: total>60?15: total>20?5:2;
+  for(let t=0;t<=total;t+=step){
+    const tick=document.createElement('div'); tick.className='tick'; tick.style.left=(t/total*100)+'%'; tick.textContent=fmt(t);
+    r.appendChild(tick);
+  }
+}
+
+function updatePlayhead(){
+  const ph=$('playhead'); const total=state.totalDuration||1;
+  ph.style.display='block';
+  ph.style.left=(state.playhead/total*100)+'%';
+}
+function updateTime(){ $('timeDisplay').textContent=fmt(state.playhead); }
+function updateTotal(){ $('totalDisplay').textContent=fmt(state.totalDuration); }
+
+function updatePlayBtn(){
+  const b=$('playBtn');
+  b.textContent=state.isPlaying?'⏸ Pause':'▶ Play';
+}
+
+function enableEditing(on){
+  ['playBtn','stopBtn','exportWavBtn','exportMp3Btn','exportMp4Btn'].forEach(id=>$(id).disabled=!on);
+}
+
+/* ---------------- wiring ---------------- */
+function init(){
+  // effect buttons
+  const eg=$('addEffectBtns');
+  Object.entries(EFFECTS).forEach(([k,label])=>{
+    const b=document.createElement('button'); b.textContent=label; b.onclick=()=>addEffect(k); eg.appendChild(b);
+  });
+  // master controls
+  const mc=$('masterControls');
+  mc.appendChild(sliderRow([
+    { label:'Master Vol', min:0, max:2, step:0.05, value:state.master.volume, unit:'x', oninput:v=>state.master.volume=v },
+    { label:'EQ Low', min:-12, max:12, step:0.5, value:state.master.low, unit:'dB', oninput:v=>state.master.low=v },
+    { label:'EQ Mid', min:-12, max:12, step:0.5, value:state.master.mid, unit:'dB', oninput:v=>state.master.mid=v },
+    { label:'EQ High', min:-12, max:12, step:0.5, value:state.master.high, unit:'dB', oninput:v=>state.master.high=v },
+  ]));
+  // noise reduction
+  const nr=document.createElement('label'); nr.className='check';
+  const nrcb=document.createElement('input'); nrcb.type='checkbox';
+  nrcb.onchange=()=>state.master.noiseReduce=nrcb.checked;
+  nr.appendChild(nrcb); nr.appendChild(document.createTextNode(' Noise Reduction (high-pass 120Hz + gate)'));
+  mc.appendChild(nr);
+  const gateCtrl=document.createElement('div'); gateCtrl.className='ctrl';
+  const gl=document.createElement('span'); gl.className='ctrl-label'; gl.textContent='Gate Threshold';
+  const gv=document.createElement('span'); gv.className='ctrl-val'; gv.textContent=fmtVal(state.master.gate,'dB');
+  const gi=document.createElement('input'); gi.type='range'; gi.min=-80; gi.max=0; gi.step=1; gi.value=state.master.gate;
+  gi.addEventListener('input',()=>{ const v=parseFloat(gi.value); gv.textContent=fmtVal(v,'dB'); state.master.gate=v; });
+  gateCtrl.appendChild(gl); gateCtrl.appendChild(gi); gateCtrl.appendChild(gv);
+  mc.appendChild(gateCtrl);
+
+  // file input
+  $('videoFile').addEventListener('change', e=>{
+    const f=e.target.files[0]; if(!f) return;
+    state.videoFile=f;
+    if(state.videoURL) URL.revokeObjectURL(state.videoURL);
+    state.videoURL=URL.createObjectURL(f);
+    $('video').src=state.videoURL;
+    $('videoName').textContent=f.name;
+    $('loadBtn').disabled=false;
+  });
+  $('loadBtn').onclick=()=>{ if(state.videoFile) extractAudio(state.videoFile); };
+  $('bitrate').addEventListener('change', e=>state.bitrate=parseInt(e.target.value,10));
+  $('effectFile').addEventListener('change', e=>{ const f=e.target.files[0]; if(f) addCustomEffect(f); e.target.value=''; });
+
+  // transport
+  $('playBtn').onclick=()=>{ if(state.isPlaying) pausePlayback(); else play(); };
+  $('stopBtn').onclick=()=>fullStop(true);
+  $('zoom').addEventListener('input', e=>{
+    state.zoom=parseInt(e.target.value,10);
+    const w=state.zoom+'%';
+    $('timelineInner').style.width=w;
+    $('ruler').style.width=w;
+  });
+
+  // timeline click to seek
+  $('timeline').addEventListener('click', e=>{
+    const rect=e.currentTarget.getBoundingClientRect();
+    const ratio=clamp((e.clientX-rect.left)/rect.width,0,1);
+    seek(ratio*state.totalDuration);
+  });
+
+  // exports
+  $('exportWavBtn').onclick=exportWav;
+  $('exportMp3Btn').onclick=exportMp3;
+  $('exportMp4Btn').onclick=exportMp4;
+
+  enableEditing(false);
+  updateTotal(); updatePlayhead(); updateTime();
+  log('Siap. Pilih file video lalu klik "Muat & Ekstrak Audio".');
+}
+
+document.addEventListener('DOMContentLoaded', init);
