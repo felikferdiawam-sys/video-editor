@@ -43,9 +43,10 @@
             <button class="co-h co-w"  data-h="w"  aria-label="Crop tepi kiri"></button>
           </div>
         </div>
+        <div id="videoBlack" class="video-black hidden"></div>
         <span class="preview-badge">✏️ Preview Hasil Edit</span>
         <span id="freezeBadge" class="freeze-badge hidden">❄️ Freeze</span>
-        <span id="videoEndHint" class="video-end hidden">🎞️ Video berakhir — audio hasil edit masih berjalan…</span>
+        <span id="videoEndHint" class="video-end hidden">🎞️ Tidak ada video di posisi ini — audio hasil edit tetap berjalan…</span>
       </div>
       <p class="hint">Preview ini memutar <b>hasil edit</b> — video disesuaikan kecepatan/retiming-nya dan audio yang terdengar adalah mix dari semua track (efek, EQ, volume, fade, reverb…), <b>bukan file asli</b>. Navigasikan dengan tombol Play/Stop dan klik timeline.</p>
     </section>
@@ -164,6 +165,27 @@
         <div id="vfParticles" class="vf-toggles"></div>
       </div>
       <p class="hint">Semua perubahan di atas ikut ke preview dan ke hasil <b>Export Video MP4</b>.</p>
+    </section>
+
+    <!-- LANE VIDEO CAPCUT (Potong · Sisip · Drag · Perpanjang) -->
+    <section class="card video-lanes" id="videoLanesCard">
+      <div class="ve-head">
+        <h3>🎬 Video — Mode CapCut</h3>
+        <div class="vl-actions">
+          <button id="videoSplitBtn" class="mini" title="Potong klip di posisi playhead">✂ Potong di playhead</button>
+          <button id="videoInsertBtn" class="mini" title="Salin klip terpilih ke lane sebelahnya (di bawah = video tampak jika tidak tertutup lane utama)">⬇ Sisipkan di bawah</button>
+          <button id="videoDeleteBtn" class="mini" title="Hapus klip terpilih">🗑 Hapus</button>
+        </div>
+      </div>
+      <div class="lane-row" data-lane="main">
+        <div class="lane-label">🎬<br /><small>Utama</small></div>
+        <div class="lane-track" id="laneMain"></div>
+      </div>
+      <div class="lane-row" data-lane="overlay">
+        <div class="lane-label">🎥<br /><small>Bawah</small></div>
+        <div class="lane-track" id="laneOverlay"></div>
+      </div>
+      <p class="hint">Klik klip untuk memilih. <b>Seret</b> badan klip untuk memindahkan (bisa pindah antar lane) · seret <b>tepi kiri/kanan</b> untuk memangkas/memperpanjang durasi · <b>✂</b> potong di playhead · <b>⬇</b> salin ke lane bawah. Lane <b>Bawah</b> tampil bila tidak tertutup lane <b>Utama</b>. Export MP4 mengomposit kedua lane (atas menutupi bawah).</p>
     </section>
 
     <div id="tracks" class="tracks"></div>

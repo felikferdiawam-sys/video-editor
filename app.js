@@ -41,6 +41,9 @@ const state = {
   videoCrop: { enabled:false, left:0, right:0, top:0, bottom:0 },
   videoFreeze: { enabled:false, at:0, dur:2 }, // 'at' = posisi pada SUMBU FINAL (output)
   videoRepeat: { enabled:false, start:0, end:3, count:2 }, // repeat segmen [start,end] sebanyak count kali TOTAL (video saja)
+  videoLanes: { main: [], overlay: [] }, // lane CapCut: klip {id, srcStart, srcEnd, start} — sumbu base (audio), top-wins (main di atas)
+  videoSel: null, // {lane:'main'|'overlay', id}
+  videoLanesTouched: false,
 };
 
 let trackSeq = 0;
@@ -142,7 +145,7 @@ async function renderEffect(type, dur=6){
 function freezeActive(){ const f=state.videoFreeze; return !!(f && f.enabled && f.dur>0.01); }
 function repeatActive(){ const r=state.videoRepeat; return !!(r && r.enabled && (r.count|0)>1 && (r.end-r.start)>0.05); }
 function repeatExtra(){ const r=state.videoRepeat; return repeatActive()? (r.count-1)*(r.end-r.start) : 0; }
-function effDur(){ return state.totalDuration + repeatExtra() + (freezeActive()? Math.min(state.videoFreeze.dur,600) : 0); }
+function effDur(){ return Math.max(state.totalDuration, videoEditEnd()) + repeatExtra() + (freezeActive()? Math.min(state.videoFreeze.dur,600) : 0); }
 // pre-freeze axis → base axis (undo repeat)
 function repeatOutToBase(p){
   const r=state.videoRepeat; if(!repeatActive()) return p;
@@ -161,9 +164,9 @@ function finalToPreFreeze(o){
 // final axis → base axis
 function outToBase(o){ return repeatOutToBase(finalToPreFreeze(o)); }
 // waktu source video (detik file asli) pada posisi output o
-function videoSourceFor(o){ return videoTimeFor(outToBase(o)); }
-// frame yang ditahan oleh freeze
-function freezeSourceTime(){ return videoTimeFor(repeatOutToBase(state.videoFreeze.at)); }
+function videoSourceFor(o){ return sourceTimeAt(o); }
+// frame yang ditahan oleh freeze (null jika tidak ada klip di titik freeze)
+function freezeSourceTime(){ const t=sourceTimeAt(state.videoFreeze.at); return t==null?0:t; }
 // apakah posisi output o berada di dalam jendela freeze
 function freezeWindowAt(o){ const f=state.videoFreeze; return freezeActive() && o>=f.at && o<f.at+f.dur; }
 function cropOn(){ const c=state.videoCrop; return c.enabled && (c.left+c.right+c.top+c.bottom)>0.001; }
@@ -240,7 +243,10 @@ function showVideoFrameFor(tOut){
   const v=$('video'); if(!v || !state.videoURL) return;
   const inF=freezeWindowAt(tOut);
   const fb=$('freezeBadge'); if(fb) fb.classList.toggle('hidden', !inF);
-  const vt=inF ? freezeSourceTime() : Math.max(0, videoSourceFor(tOut));
+  const srcT=sourceTimeAt(tOut);
+  if(srcT==null){ blackOn(true); try{ v.pause(); }catch(e){} return; }
+  blackOn(false);
+  const vt=Math.max(0, srcT);
   try{ v.currentTime=vt; v.playbackRate=clampVideoRate(effectiveVideoSpeed()); }catch(e){}
 }
 // ---- ruler drag ----
@@ -311,6 +317,191 @@ function onCropPointerMove(e){
 function onCropPointerUp(){
   cropDrag=null;
   window.removeEventListener('pointermove', onCropPointerMove);
+}
+
+
+/* ---------------- CapCut lanes: render, drag, split/insert/delete ---------------- */
+function laneOut(c){ return clipEnd(c); }
+function prevClip(list,c){ let best=null; for(const o of list){ if(o===c) continue; if(clipEnd(o)<=c.start+1e-6 && (!best || o.start>best.start)) best=o; } return best; }
+function nextClip(list,c){ let best=null; for(const o of list){ if(o===c) continue; if(o.start>=clipEnd(c)-1e-6 && (!best || o.start<best.start)) best=o; } return best; }
+function overlapsAny(list,s,e,excludeId){ for(const o of list){ if(o.id===excludeId) continue; if(s < clipEnd(o)-1e-6 && e > o.start+1e-6) return true; } return false; }
+function clampNoOverlap(others,start,len){
+  const sorted=others.slice().sort((a,b)=>a.start-b.start);
+  for(const o of sorted){
+    if(start < clipEnd(o) && start+len > o.start){
+      const before=o.start-len, after=clipEnd(o);
+      start = (Math.abs(start-before) <= Math.abs(after-start)) ? before : after;
+    }
+  }
+  return Math.max(0,start);
+}
+function laneId(name){ return name==='main' ? 'laneMain' : 'laneOverlay'; }
+function renderVideoLanes(){
+  const T=effDur()||1;
+  const sel=state.videoSel;
+  for(const name of ['main','overlay']){
+    const el=$(laneId(name)); if(!el) continue;
+    el.innerHTML='';
+    for(const c of state.videoLanes[name]){
+      const d=document.createElement('div');
+      d.className='vclip'+((sel && sel.lane===name && sel.id===c.id)?' sel':'');
+      d.dataset.lane=name; d.dataset.id=c.id;
+      d.style.left=(c.start/T*100)+'%';
+      d.style.width=Math.max(1.2, clipOutLen(c)/T*100)+'%';
+      d.innerHTML='<span class="vc-edge vc-left" data-vdrag="vtrimL"></span><span class="vc-name">'+fmt(c.srcStart)+'–'+fmt(c.srcEnd)+'</span><span class="vc-edge vc-right" data-vdrag="vtrimR"></span>';
+      d.title='src '+fmt(c.srcStart)+'–'+fmt(c.srcEnd)+' · mulai '+fmt(c.start)+' · durasi '+fmt(clipOutLen(c));
+      el.appendChild(d);
+    }
+  }
+  const ib=$('videoInsertBtn');
+  if(ib) ib.textContent = (sel && sel.lane==='overlay') ? '⬆ Sisipkan ke atas' : '⬇ Sisipkan di bawah';
+}
+let laneQueued=false;
+function syncLaneUI(){
+  if(laneQueued) return; laneQueued=true;
+  requestAnimationFrame(()=>{
+    laneQueued=false;
+    renderVideoLanes();
+    updateTotal(); updatePlayhead(); updateTime();
+    if(!state.isPlaying) showVideoFrameFor(state.playhead);
+  });
+}
+let vdrag=null;
+function secFromLaneEvent(e, laneEl){
+  const r=laneEl.getBoundingClientRect();
+  return clamp(((e.clientX-r.left)/Math.max(1,r.width))*effDur(), 0, effDur());
+}
+function onLanePointerDown(e){
+  const clipEl=e.target.closest('.vclip'); if(!clipEl) return;
+  e.preventDefault();
+  if(state.isPlaying) pausePlayback();
+  const grip=e.target.closest('[data-vdrag]');
+  const mode=grip ? grip.dataset.vdrag : 'vmove';
+  const laneName=clipEl.dataset.lane, id=clipEl.dataset.id;
+  state.videoSel={lane:laneName, id};
+  const list=state.videoLanes[laneName];
+  const c=list.find(x=>x.id===id); if(!c) return;
+  const sec=secFromLaneEvent(e, clipEl.parentElement);
+  vdrag={ mode, id, lane:laneName, cStart:c.start, srcStart:c.srcStart, srcEnd:c.srcEnd, grab: sec - c.start };
+  window.addEventListener('pointermove', onLanePointerMove);
+  window.addEventListener('pointerup', onLanePointerUp, {once:true});
+  syncLaneUI();
+}
+function findClipEverywhere(id){
+  for(const ln of ['main','overlay']){
+    const c=state.videoLanes[ln].find(x=>x.id===id);
+    if(c) return {c, lane:ln};
+  }
+  return null;
+}
+function onLanePointerMove(e){
+  if(!vdrag) return;
+  const found=findClipEverywhere(vdrag.id); if(!found) return;
+  let {c, lane}=found; let list=state.videoLanes[lane];
+  const ml=$('laneMain').getBoundingClientRect(), ol=$('laneOverlay').getBoundingClientRect();
+  let targetLane=lane;
+  if(e.clientY>=ol.top-8 && e.clientY<=ol.bottom+8) targetLane='overlay';
+  else if(e.clientY>=ml.top-8 && e.clientY<=ml.bottom+8) targetLane='main';
+  const vSpeed=effectiveVideoSpeed();
+  const srcDur=($('video')&&isFinite($('video').duration))?$('video').duration:60;
+  const minSrc=0.2;
+  if(vdrag.mode==='vmove'){
+    // migrasi antar lane (jika pointer di atas lane lain & tidak tabrakan)
+    if(targetLane!==lane){
+      const len=clipOutLen(c);
+      if(!overlapsAny(state.videoLanes[targetLane], c.start, c.start+len, c.id)){
+        list.splice(list.indexOf(c),1); state.videoLanes[targetLane].push(c);
+        vdrag.lane=targetLane; lane=targetLane; list=state.videoLanes[lane]; vdrag.id=c.id;
+      }
+    }
+    const len=clipOutLen(c);
+    const refEl=$(laneId(lane));
+    const sec=secFromLaneEvent(e, refEl);
+    const others=list.filter(x=>x.id!==c.id);
+    let ns=clampNoOverlap(others, Math.max(0, sec - vdrag.grab), len);
+    c.start=ns;
+  } else if(vdrag.mode==='vtrimL'){
+    const refEl=$(laneId(lane));
+    const sec=secFromLaneEvent(e, refEl);
+    const end=clipEnd(c);
+    const others=list.filter(x=>x.id!==c.id);
+    const prev=prevClip(others,c); const prevEnd=prev?clipEnd(prev):0;
+    const minStart=Math.max(prevEnd, c.start - c.srcStart/vSpeed); // srcStart >= 0
+    const ns=clamp(sec, minStart, Math.max(minStart, end - 0.2));
+    const deltaOut=ns - c.start;
+    c.srcStart=clamp(c.srcStart + deltaOut*vSpeed, 0, c.srcEnd - minSrc);
+    c.start=ns;
+  } else if(vdrag.mode==='vtrimR'){
+    const refEl=$(laneId(lane));
+    const sec=secFromLaneEvent(e, refEl);
+    const start=c.start;
+    const others=list.filter(x=>x.id!==c.id);
+    const next=nextClip(others,c); const nextStart=next?next.start:Infinity;
+    const maxEnd=Math.min(start + (srcDur - c.srcStart)/vSpeed, nextStart);
+    const ne=clamp(sec, Math.min(maxEnd, start + 0.2), Math.max(start + 0.2, maxEnd));
+    c.srcEnd=clamp(c.srcStart + (ne - start)*vSpeed, c.srcStart + minSrc, srcDur);
+  }
+  state.videoLanesTouched=true;
+  syncLaneUI();
+}
+function onLanePointerUp(){
+  vdrag=null;
+  window.removeEventListener('pointermove', onLanePointerMove);
+  syncLaneUI();
+  updateTimeline();
+}
+function selectedClipLoc(){
+  const sel=state.videoSel; if(!sel) return null;
+  const c=state.videoLanes[sel.lane].find(x=>x.id===sel.id);
+  return c ? {c, lane:sel.lane} : null;
+}
+function targetClipLoc(){
+  const sel=selectedClipLoc(); if(sel) return sel;
+  const s=Math.max(0, outToBase(state.playhead));
+  const c=topClipAt(s); if(!c) return null;
+  const lane=state.videoLanes.main.includes(c)?'main':'overlay';
+  return {c, lane};
+}
+function videoSplitAtPlayhead(){
+  const t=Math.max(0, outToBase(state.playhead));
+  const loc=targetClipLoc(); if(!loc){ log('Tidak ada klip pada posisi playhead.','err'); return; }
+  const {c, lane}=loc;
+  const vSpeed=effectiveVideoSpeed();
+  const rel=t - c.start;
+  const lenOut=clipOutLen(c);
+  if(rel<=0.02 || rel>=lenOut-0.02){ log('Geser playhead ke dalam badan klip untuk memotong.','err'); return; }
+  const srcSplit=c.srcStart + rel*vSpeed;
+  const a=mkClip(c.srcStart, srcSplit, c.start);
+  const b=mkClip(srcSplit, c.srcEnd, c.start+rel);
+  const arr=state.videoLanes[lane]; arr.splice(arr.indexOf(c),1,a,b);
+  state.videoSel={lane, id:b.id};
+  state.videoLanesTouched=true;
+  renderVideoLanes(); updateTotal();
+  log('Klip dipotong di '+fmt(t)+'.','ok');
+}
+function videoInsertBelow(){
+  const loc=targetClipLoc(); if(!loc){ log('Tidak ada klip untuk disisipkan.','err'); return; }
+  const {c, lane}=loc;
+  const target=lane==='main' ? 'overlay' : 'main';
+  const nc=mkClip(c.srcStart, c.srcEnd, c.start);
+  if(overlapsAny(state.videoLanes[target], nc.start, nc.start+clipOutLen(nc), null)){
+    nc.start=state.videoLanes[target].reduce((m,x)=>Math.max(m,clipEnd(x)),0);
+  }
+  state.videoLanes[target].push(nc);
+  state.videoSel={lane:target, id:nc.id};
+  state.videoLanesTouched=true;
+  renderVideoLanes(); updateTotal();
+  log(lane==='main' ? 'Klip disalin ke lane Bawah — tampil jika tidak tertutup lane Utama.' : 'Klip disalin ke lane Utama.','ok');
+}
+function videoDeleteSelected(){
+  const loc=targetClipLoc(); if(!loc){ log('Tidak ada klip untuk dihapus.','err'); return; }
+  const {c, lane}=loc;
+  const arr=state.videoLanes[lane]; arr.splice(arr.indexOf(c),1);
+  state.videoSel=null;
+  state.videoLanesTouched=true;
+  renderVideoLanes(); updateTotal();
+  if(!state.isPlaying) showVideoFrameFor(state.playhead);
+  log('Klip dihapus.','ok');
 }
 
 /* ---------------- duration / timeline ---------------- */
@@ -406,10 +597,35 @@ function effectiveVideoSpeed(){
   const base=(orig && orig.syncVideo!==false) ? orig.speed : 1;
   return base * state.videoSpeed;
 }
-function videoTimeFor(t){
-  const orig=state.tracks.find(t=>t.type==='original');
-  const start=orig ? orig.start : 0;
-  return Math.max(0,(t-start)*effectiveVideoSpeed());
+/* ---- lane CapCut: komposit 2 lane, sumbu base (audio) 1:1 ---- */
+let clipSeq=1;
+function mkClip(srcStart,srcEnd,start){
+  return { id:'vc'+(clipSeq++)+'_'+Math.random().toString(36).slice(2,7),
+           srcStart:Math.max(0,srcStart), srcEnd:Math.max(0,srcEnd), start:Math.max(0,start||0) };
+}
+function clipOutLen(c){ return Math.max(0,(c.srcEnd-c.srcStart))/effectiveVideoSpeed(); }
+function clipEnd(c){ return c.start + clipOutLen(c); }
+function allLaneClips(){ return state.videoLanes.overlay.concat(state.videoLanes.main); } // z: bawah → atas
+function videoEditEnd(){ let m=0; for(const c of allLaneClips()) m=Math.max(m, clipEnd(c)); return m; }
+function clipAtLane(list,s){ for(const c of list){ if(s>=c.start-1e-6 && s<clipEnd(c)-1e-6) return c; } return null; }
+function topClipAt(s){ return clipAtLane(state.videoLanes.main,s) || clipAtLane(state.videoLanes.overlay,s); }
+// posisi di FINAL axis → detik source video (null = tidak ada klip di posisi itu → layar hitam)
+function sourceTimeAt(finalT){
+  const s=Math.max(0, outToBase(finalT));
+  const c=topClipAt(s); if(!c) return null;
+  return c.srcStart + (s-c.start)*effectiveVideoSpeed();
+}
+function blackOn(on){
+  const b=$('videoBlack'); if(b) b.classList.toggle('hidden', !on);
+  const hint=$('videoEndHint'); if(hint) hint.classList.toggle('hidden', !on);
+}
+function resetVideoLanes(){
+  const v=$('video');
+  const dur=(v && isFinite(v.duration))? v.duration : 0;
+  state.videoLanes={ main: dur>0 ? [mkClip(0,dur,0)] : [], overlay: [] };
+  blackOn(false);
+  state.videoSel=null; state.videoLanesTouched=false;
+  renderVideoLanes();
 }
 function clampVideoRate(r){ return clamp(r,0.0625,16); }
 function updateVideoSpeedUI(){
@@ -419,7 +635,7 @@ function updateVideoSpeedUI(){
 function applyVideoSpeedToPreview(){
   const v=$('video'); if(!v || !state.videoURL) return;
   v.playbackRate=clampVideoRate(effectiveVideoSpeed());
-  if(!state.isPlaying){ try{ v.currentTime = videoTimeFor(state.playhead); }catch(e){} }
+  if(!state.isPlaying){ const srcT=sourceTimeAt(state.playhead); if(srcT==null){ blackOn(true); v.pause(); } else { blackOn(false); try{ v.currentTime = srcT; }catch(e){} } }
 }
 
 /* ---------------- video FX: menu Edit Video ---------------- */
@@ -611,6 +827,7 @@ function vfResetAll(){
   Object.assign(state.videoFreeze, {enabled:false,at:0,dur:2});
   Object.assign(state.videoRepeat, {enabled:false,start:0,end:3,count:2});
   cropEditMode=false; const cet=$('cropEditToggle'); if(cet) cet.classList.remove('on');
+  resetVideoLanes();
   const fe=$('freezeEnabled'); if(fe) fe.checked=false;
   const fa=$('freezeAt'); if(fa) fa.value='0';
   const fd=$('freezeDur'); if(fd) fd.value='2';
@@ -651,9 +868,14 @@ async function play(){
     const v=$('video');
     v.muted=true;
     v.playbackRate = clampVideoRate(effectiveVideoSpeed());
-    const vt = isStartFreeze ? Math.max(0,freezeSourceTime()) : Math.max(0, videoSourceFor(state.playhead));
-    try{ v.currentTime = vt; }catch(e){}
-    if(!isStartFreeze) v.play().catch(()=>{}); else v.pause();
+    const srcT = sourceTimeAt(state.playhead);
+    if(srcT==null){ blackOn(true); v.pause(); }
+    else {
+      blackOn(false);
+      const vt = isStartFreeze ? Math.max(0,freezeSourceTime()) : Math.max(0, srcT);
+      try{ v.currentTime = vt; }catch(e){}
+      if(!isStartFreeze) v.play().catch(()=>{}); else v.pause();
+    }
   }
   updatePlayBtn(); tick();
 }
@@ -670,14 +892,18 @@ function tick(){
   // koreksi preview video + tahan frame saat freeze
   const v=$('video');
   if(v && state.videoURL){
-    if(inFreeze){
+    const srcT=sourceTimeAt(now);
+    if(srcT==null){ blackOn(true); if(!v.paused) v.pause(); }
+    else if(inFreeze){
+      blackOn(false);
       if(!v.paused) v.pause();
       const hold=Math.max(0, freezeSourceTime());
       if(Math.abs(v.currentTime-hold)>0.05){ try{ v.currentTime=hold; }catch(e){} }
     } else {
+      blackOn(false);
       if(v.paused) v.play().catch(()=>{});
-      const exp=Math.max(0, videoSourceFor(now));
-      if(exp>=0 && Math.abs(v.currentTime-exp)>0.4){ try{ v.currentTime=exp; }catch(e){} }
+      const exp=Math.max(0, srcT);
+      if(Math.abs(v.currentTime-exp)>0.4){ try{ v.currentTime=exp; }catch(e){} }
     }
   }
   if(nowOut>=effDur()){ fullStop(true); return; }
@@ -700,7 +926,7 @@ function fullStop(reset){
   if(reset){
     state.playhead=0; updatePlayhead(); updateTime();
     const v=$('video');
-    if(v && state.videoURL){ try{ v.currentTime = videoTimeFor(0); v.playbackRate = clampVideoRate(effectiveVideoSpeed()); }catch(e){} $('videoEndHint').classList.add('hidden'); }
+    if(v && state.videoURL){ const srcT=sourceTimeAt(0); if(srcT==null){ blackOn(true); v.pause(); } else { blackOn(false); try{ v.currentTime = srcT; v.playbackRate = clampVideoRate(effectiveVideoSpeed()); }catch(e){} } }
     const fb=$('freezeBadge'); if(fb) fb.classList.add('hidden');
   }
 }
@@ -712,7 +938,7 @@ function seek(t){
     state.playhead=t; updatePlayhead(); updateTime(); $('videoEndHint').classList.add('hidden');
     const inF=freezeWindowAt(t);
     const fb=$('freezeBadge'); if(fb) fb.classList.toggle('hidden', !inF);
-    const v=$('video'); if(v&&state.videoURL){ const vt=inF ? Math.max(0,freezeSourceTime()) : Math.max(0, videoSourceFor(t)); try{ v.currentTime = vt; v.playbackRate = clampVideoRate(effectiveVideoSpeed()); }catch(e){} }
+    const v=$('video'); if(v&&state.videoURL){ const srcT=sourceTimeAt(t); if(srcT==null){ blackOn(true); v.pause(); } else { blackOn(false); const vt=inF ? Math.max(0,freezeSourceTime()) : Math.max(0, srcT); try{ v.currentTime = vt; v.playbackRate = clampVideoRate(effectiveVideoSpeed()); }catch(e){} } }
   }
 }
 
@@ -896,29 +1122,49 @@ async function exportMp4(){
     await ffmpeg.writeFile('in.mp4', await state.fetchFile(state.videoFile));
     await ffmpeg.writeFile('in.wav', await state.fetchFile(wav));
 
-    // ===== pipeline video: A) filter/retime → B1) repeat-insert → B2) freeze-insert → C) overlay/mux =====
+    // ===== pipeline video: A0) komposit 2 lane → A) filter/retime → B1) repeat → B2) freeze → C) overlay/mux =====
     const vSpeed=effectiveVideoSpeed();
     const chain=buildVideoChain(vSpeed);
     const particleFx=hasParticleFx();
     const rpNeeded=repeatActive();
     const frzNeeded=freezeActive();
-    const tailNeeded=rpNeeded||frzNeeded;
-    const shr = tailNeeded ? [] : ['-shortest']; // video lebih panjang dari audio: jangan potong
+    const lanesTouched=state.videoLanesTouched;
     const vEl=$('video');
-    const W=(vEl&&vEl.videoWidth)?vEl.videoWidth:1280, H=(vEl&&vEl.videoHeight)?vEl.videoHeight:720;
+    let W=(vEl&&vEl.videoWidth)?vEl.videoWidth:1280, H=(vEl&&vEl.videoHeight)?vEl.videoHeight:720;
+    W=Math.max(2, W-(W%2)); H=Math.max(2, H-(H%2));
     const fps=30;
-    const origTr=state.tracks.find(t=>t.type==='original');
-    const origStart=origTr?origTr.start:0;
     const rawDur=(vEl&&isFinite(vEl.duration))?vEl.duration:1e9;
-    // durasi di sumbu base setelah di-retime (PASS A): proc = waktu base, panjang ≈ rawDur/vSpeed
-    const procDur=(chain && Math.abs(vSpeed-1)>1e-6 && isFinite(rawDur)) ? rawDur/vSpeed : rawDur;
+    const maxEnd=videoEditEnd();
+    // durasi sumbu base komposit (comp sejajar base; proc sejajar base setelah setpts bila vSpeed≠1)
+    const compDur=lanesTouched ? Math.max(maxEnd, state.totalDuration, 0.5) : rawDur;
+    const procDur=(chain && Math.abs(vSpeed-1)>1e-6 && isFinite(compDur)) ? compDur/vSpeed : compDur;
+
+    // PASS A0 — komposit 2 lane (hanya jika klip video diedit/dipotong/disisip/digeser)
+    let compName='in.mp4';
+    if(lanesTouched){
+      const parts=[];
+      parts.push('color=black:s='+W+'x'+H+':r=30:d='+compDur.toFixed(3)+'[base]');
+      const zorder=state.videoLanes.overlay.concat(state.videoLanes.main); // bawah dulu
+      let idx=0;
+      for(const c of zorder){
+        const s=+c.start.toFixed(3), e=+clipEnd(c).toFixed(3);
+        parts.push('[0:v]trim=start='+c.srcStart.toFixed(3)+':end='+c.srcEnd.toFixed(3)+',setpts=PTS-STARTPTS,fps=30[vc'+idx+']');
+        parts.push('['+(idx===0?'base':'cmp'+(idx-1))+'][vc'+idx+']overlay=enable=\'between(t,'+s+','+e+')\'[cmp'+idx+']');
+        idx++;
+      }
+      const outLbl=idx?('cmp'+(idx-1)):'base';
+      log('Menyusun komposit video 2 lane ('+idx+' klip)…');
+      progressStage('Menyusun komposit video…', false);
+      await ffmpeg.exec(['-i','in.mp4','-filter_complex',parts.join(';'),'-map','['+outLbl+']','-c:v','libx264','-preset','veryfast','-crf','23','-an','comp.mp4']);
+      compName='comp.mp4';
+    }
 
     // PASS A — kecepatan, crop, warna (tanpa freeze & partikel)
-    let procName='in.mp4';
+    let procName=compName;
     if(chain){
       log('Menerapkan edit video (crop/warna/kecepatan, re-encode H.264)...');
       progressStage('Menerapkan edit video…', false);
-      await ffmpeg.exec(['-i','in.mp4','-vf',chain,'-c:v','libx264','-preset','veryfast','-crf','23','-an','proc.mp4']);
+      await ffmpeg.exec(['-i',compName,'-vf',chain,'-c:v','libx264','-preset','veryfast','-crf','23','-an','proc.mp4']);
       procName='proc.mp4';
     }
 
@@ -926,7 +1172,7 @@ async function exportMp4(){
     let repName=procName;
     if(rpNeeded){
       const r=state.videoRepeat, N=r.count|0;
-      const A=clamp(r.start-origStart, 0, Math.max(0,procDur)), B=clamp(r.end-origStart, 0, Math.max(0,procDur));
+      const A=clamp(r.start, 0, Math.max(0,procDur)), B=clamp(r.end, 0, Math.max(0,procDur));
       if(B-A>0.05){
         const segs=[], labels=[]; let idx=0;
         const endB=procDur;
@@ -968,7 +1214,7 @@ async function exportMp4(){
     }
 
     // PASS C — partikel overlay & mux audio
-    const anyProc = chain || rpNeeded || frzNeeded;
+    const anyProc = chain || lanesTouched || rpNeeded || frzNeeded;
     if(particleFx){
       const total=effDur()||1;
       const dur=Math.min(Math.max(total,0.5), 120);
@@ -983,7 +1229,7 @@ async function exportMp4(){
       const fc='[0:v]format=rgba,scale='+W+':'+H+'[ov];[1:v]setsar=1[gv];[gv][ov]overlay=0:0[vout]';
       log('Menggabungkan video + efek…');
       progressStage('Menggabungkan video + efek (re-encode)…', false);
-      await ffmpeg.exec(['-framerate','10','-loop','1','-i','ov_%04d.png','-i',frzName,'-i','in.wav','-filter_complex',fc,'-map','[vout]','-map','2:a','-c:v','libx264','-preset','veryfast','-crf','23','-c:a','aac',...shr,'out4.mp4']);
+      await ffmpeg.exec(['-framerate','10','-loop','1','-i','ov_%04d.png','-i',frzName,'-i','in.wav','-filter_complex',fc,'-map','[vout]','-map','2:a','-c:v','libx264','-preset','veryfast','-crf','23','-c:a','aac','out4.mp4']);
       progressStage('Membaca hasil video…', true);
       const data=await ffmpeg.readFile('out4.mp4');
       download(new Blob([u8ToArrayBuffer(data)],{type:'video/mp4'}),'hasil-edit.mp4');
@@ -992,13 +1238,13 @@ async function exportMp4(){
       log('Menggabungkan audio diedit ke video…');
       progressStage('Menggabungkan audio ke video…', true);
       try{
-        await ffmpeg.exec(['-i',frzName,'-i','in.wav','-c:v','copy','-c:a','aac','-map','0:v:0','-map','1:a:0',...shr,'out.mp4']);
+        await ffmpeg.exec(['-i',frzName,'-i','in.wav','-c:v','copy','-c:a','aac','-map','0:v:0','-map','1:a:0','out.mp4']);
         const data=await ffmpeg.readFile('out.mp4');
         download(new Blob([u8ToArrayBuffer(data)],{type:'video/mp4'}),'hasil-edit.mp4');
       }catch(copyErr){
         try{ await ffmpeg.deleteFile('out.mp4'); }catch(_){}
         progressStage('Re-encode video ke H.264…', false);
-        await ffmpeg.exec(['-i',frzName,'-i','in.wav','-c:v','libx264','-preset','veryfast','-crf','23','-c:a','aac','-map','0:v:0','-map','1:a:0',...shr,'out2.mp4']);
+        await ffmpeg.exec(['-i',frzName,'-i','in.wav','-c:v','libx264','-preset','veryfast','-crf','23','-c:a','aac','-map','0:v:0','-map','1:a:0','out2.mp4']);
         const data=await ffmpeg.readFile('out2.mp4');
         download(new Blob([u8ToArrayBuffer(data)],{type:'video/mp4'}),'hasil-edit.mp4');
       }
@@ -1007,14 +1253,14 @@ async function exportMp4(){
       log('Menggabungkan audio ke video (MP4)...');
       progressStage('Menggabungkan audio ke video…', true);
       try{
-        await ffmpeg.exec(['-i',frzName,'-i','in.wav','-c:v','copy','-c:a','aac','-map','0:v:0','-map','1:a:0',...shr,'out.mp4']);
+        await ffmpeg.exec(['-i',frzName,'-i','in.wav','-c:v','copy','-c:a','aac','-map','0:v:0','-map','1:a:0','out.mp4']);
         const data=await ffmpeg.readFile('out.mp4');
         download(new Blob([u8ToArrayBuffer(data)],{type:'video/mp4'}),'hasil-edit.mp4');
       }catch(copyErr){
         log('Video stream tidak bisa di-copy ('+(copyErr&&copyErr.message||copyErr)+'), mencoba re-encode H.264...');
         try{ await ffmpeg.deleteFile('out.mp4'); }catch(_){}
         progressStage('Re-encode video ke H.264…', false);
-        await ffmpeg.exec(['-i',frzName,'-i','in.wav','-c:v','libx264','-preset','veryfast','-crf','23','-c:a','aac','-map','0:v:0','-map','1:a:0',...shr,'out2.mp4']);
+        await ffmpeg.exec(['-i',frzName,'-i','in.wav','-c:v','libx264','-preset','veryfast','-crf','23','-c:a','aac','-map','0:v:0','-map','1:a:0','out2.mp4']);
         const data=await ffmpeg.readFile('out2.mp4');
         download(new Blob([u8ToArrayBuffer(data)],{type:'video/mp4'}),'hasil-edit.mp4');
       }
@@ -1178,6 +1424,7 @@ function splitTrackAt(track, at){
 
 /* ---------------- timeline render ---------------- */
 function updateTimeline(){
+  renderVideoLanes();
   computeDuration();
   const total=effDur()||1;
   const inner=$('timelineInner');
@@ -1396,6 +1643,14 @@ function init(){
     state.videoRepeat.count=clamp(Math.round(parseFloat(e.target.value)||2), 2, 6);
     updateTimeline(); updateTotal();
   });
+  // ---- lane video CapCut ----
+  $('videoSplitBtn').addEventListener('click', videoSplitAtPlayhead);
+  $('videoInsertBtn').addEventListener('click', videoInsertBelow);
+  $('videoDeleteBtn').addEventListener('click', videoDeleteSelected);
+  $('laneMain').addEventListener('pointerdown', onLanePointerDown);
+  $('laneOverlay').addEventListener('pointerdown', onLanePointerDown);
+  renderVideoLanes();
+
   // ---- drag & drop di ruler ----
   $('ruler').addEventListener('pointerdown', onRulerPointerDown);
 
@@ -1420,7 +1675,7 @@ function init(){
     const v=$('video');
     v.src=state.videoURL;
     v.muted=true;
-    v.addEventListener('loadedmetadata', ()=>{ applyCropPreview(); updateVideoSpeedUI(); }, {once:true});
+    v.addEventListener('loadedmetadata', ()=>{ resetVideoLanes(); applyCropPreview(); updateVideoSpeedUI(); }, {once:true});
     $('videoEndHint').classList.add('hidden');
     $('videoName').textContent=f.name;
     $('loadBtn').disabled=false;

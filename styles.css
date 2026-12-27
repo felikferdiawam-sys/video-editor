@@ -163,3 +163,23 @@ select{width:100%;background:#222b36;color:var(--txt);border:1px solid var(--lin
   background:rgba(120,170,255,.38);cursor:grab;touch-action:none;user-select:none;z-index:3}
 .frz-txt{position:absolute;left:4px;top:0;font-size:10px;line-height:15px;pointer-events:none}
 .frz-end{position:absolute;right:-5px;top:-3px;bottom:-3px;width:11px;border-radius:4px;background:#8ab4ff;border:1px solid #061a33;cursor:ew-resize;touch-action:none}
+
+/* ---- CapCut video lanes ---- */
+.video-black{position:absolute;inset:0;background:#000;z-index:5;pointer-events:none;border-radius:8px}
+.video-lanes .lane-row{display:flex;gap:8px;align-items:stretch;margin:6px 0}
+.lane-label{width:40px;flex:0 0 40px;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  font-size:17px;line-height:1;color:var(--txt);background:#161d26;border:1px solid var(--line);border-radius:6px}
+.lane-label small{font-size:8px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-top:2px}
+.lane-track{position:relative;flex:1;height:40px;background:#10151c;border:1px dashed var(--line);border-radius:6px;overflow:hidden}
+.vclip{position:absolute;top:3px;bottom:3px;border-radius:5px;border:1px solid #22d3ee;
+  background:linear-gradient(180deg,#164e63,#155e75);color:#cffafe;font-size:9px;overflow:hidden;
+  cursor:grab;touch-action:none;user-select:none;display:flex;align-items:center;justify-content:center;min-width:12px}
+.vclip[data-lane="overlay"]{border-color:#a78bfa;background:linear-gradient(180deg,#3b2f63,#4c3a78);color:#ede9fe}
+.vclip.sel{outline:2px solid #ffd166;outline-offset:-1px;z-index:2}
+.vclip:active{cursor:grabbing}
+.vc-name{pointer-events:none;white-space:nowrap;padding:0 8px}
+.vc-edge{position:absolute;top:0;bottom:0;width:9px;cursor:ew-resize;touch-action:none;background:rgba(255,255,255,.22);z-index:1}
+.vc-left{left:0;border-radius:5px 0 0 5px}
+.vc-right{right:0;border-radius:0 5px 5px 0}
+.vc-edge:hover{background:rgba(255,255,255,.45)}
+.vl-actions{display:flex;gap:6px;flex-wrap:wrap}
