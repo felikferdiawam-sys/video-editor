@@ -156,8 +156,12 @@
   .empty-state .box p{font-size:11.5px;margin-top:4px}
   .player-controls{
     display:flex;align-items:center;gap:8px;padding:8px 14px;border-top:1px solid var(--border);
-    background:var(--bg1);
+    background:var(--bg1);flex-wrap:wrap;
   }
+  .seek-row{padding:9px 14px 0;background:var(--bg1)}
+  .seek-row input{width:100%}
+  .btn-stop{background:#3a1420;border-color:#7a2233;color:#ff8ba0}
+  .btn-stop:hover{background:#4a1a29}
   .ctl-btn{
     width:32px;height:32px;border-radius:8px;display:grid;place-items:center;font-size:13px;background:var(--bg2);border:1px solid var(--border);
   }
@@ -423,10 +427,15 @@
         </div>
       </div>
     </div>
+    <div class="seek-row" title="Geser untuk melompat ke posisi tertentu">
+      <input type="range" id="seekBar" min="0" max="1000" step="1" value="0">
+    </div>
     <div class="player-controls">
       <button class="ctl-btn" id="btnStart" title="Ke awal">⏮</button>
       <button class="ctl-btn ctl-play" id="btnPlay" title="Putar / Jeda (Space)">▶</button>
       <button class="ctl-btn" id="btnEnd" title="Ke akhir">⏭</button>
+      <button class="btn btn-accent" id="btnPlayBig" title="Putar / Jeda pratinjau (Space)">▶ Putar</button>
+      <button class="btn btn-stop" id="btnStopBig" title="Berhenti dan kembali ke awal video">⏹ Stop</button>
       <span class="time-display"><b id="curTime">0:00.0</b> / <span id="totTime">0:00.0</span></span>
       <div class="spacer"></div>
       <label class="check-row" title="Ulangi video terus-menerus"><input type="checkbox" id="loopToggle"> Ulangi</label>
@@ -731,6 +740,7 @@ let masterVol = 0.9;
 let bgColor = "#000000";
 let aspect = {label:"16:9", w:1280, h:720};
 let exporting = false;
+let seekScrubbing = false;
 let undoStack = [], redoStack = [];
 let audioCtxGlobal = null;          // konteks audio dipakai ulang untuk ekspor
 
@@ -1390,7 +1400,10 @@ function onClipPointerDown(e,c,el){
 function updatePlayhead(){
   $("playhead").style.transform=`translateX(${currentTime*pps}px)`;
   $("curTime").textContent=fmt(currentTime);
-  $("totTime").textContent=fmt(totalDuration());
+  const total=totalDuration();
+  $("totTime").textContent=fmt(total);
+  const sb=$("seekBar");
+  if(sb && !seekScrubbing) sb.value = total>0? Math.round(currentTime/total*1000) : 0;
 }
 
 /* ---------------- Pilihan klip & panel properti ---------------- */
@@ -1821,7 +1834,13 @@ function drawFrame(){
 function setPlaying(p){
   playing=p;
   $("btnPlay").textContent = playing? "❚❚":"▶";
+  const big=$("btnPlayBig");
+  if(big) big.textContent = playing? "❚❚ Jeda":"▶ Putar";
   if(playing && currentTime>=totalDuration()-0.01) currentTime=0;
+}
+function stopPlayback(){
+  setPlaying(false);
+  currentTime=0;
 }
 function loop(ts){
   requestAnimationFrame(loop);
@@ -1853,6 +1872,17 @@ function loop(ts){
 
 /* ---------------- Kontrol pemain ---------------- */
 $("btnPlay").onclick=()=>setPlaying(!playing);
+$("btnPlayBig").onclick=()=>setPlaying(!playing);
+$("btnStopBig").onclick=stopPlayback;
+const seekBarEl=$("seekBar");
+seekBarEl.addEventListener("pointerdown",()=>{ seekScrubbing=true; });
+seekBarEl.addEventListener("input",e=>{
+  seekScrubbing=true;
+  const total=totalDuration();
+  if(total>0) currentTime=parseInt(e.target.value)/1000*total;
+});
+seekBarEl.addEventListener("change",()=>{ seekScrubbing=false; });
+window.addEventListener("pointerup",()=>{ seekScrubbing=false; });
 $("btnStart").onclick=()=>{ currentTime=0; };
 $("btnEnd").onclick=()=>{ currentTime=totalDuration(); };
 $("masterVol").addEventListener("input",e=> masterVol=e.target.value/100);

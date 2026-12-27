@@ -14,6 +14,8 @@ Semua file diproses lokal di browser, jadi video kamu tidak di-upload ke mana pu
 - 🔤 **Teks overlay** — judul, subtitle, label, neon; atur isi, warna, latar, font, ukuran, tebal/miring/garis bawah, perataan
 - 😀 **Stiker emoji** dan stiker gambar (PNG transparan)
 - 🎵 **Musik latar** — upload MP3/WAV, dengarkan pratinjau, atur volume per klip
+- 🎚️ **Menu Audio & Pitch** — kecepatan presisi 0.25×–4×, pitch −12 sampai +12 semitone (preset Deep/Rendah/Normal/Tinggi/Chipmunk), fade audio masuk/keluar, mute, dan reset audio
+- 🔊 **Efek suara bawaan** — Hujan, Air Mengalir, Guntur, Petir, Kicau Burung, Katak, Angin, Ombak, Api Unggun, Lonceng, Whoosh, Gelembung. Dibuat langsung di browser (WebAudio), ditaruh di track Efek pada posisi playhead, bebas digeser/trim/diatur pitch-nya
 - 🎨 **Filter** — Vivid, Hangat, Sejuk, Terang, Hitam Putih, Vintage, Dramatis
 - ⏩ **Kecepatan** 0.25×–4×, **volume**, **fade masuk/keluar**
 - 🔄 **Posisi, skala, rotasi, balik horizontal, opasitas** untuk setiap klip
