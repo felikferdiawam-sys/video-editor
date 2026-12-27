@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>VidEdit Web v1.1 — Editor Video seperti CapCut</title>
+<title>VidEdit Web v1.2 — Editor Video seperti CapCut</title>
 <style>
   :root{
     --bg0:#0b0b0f; --bg1:#141419; --bg2:#1b1b22; --bg3:#23232c;
@@ -161,8 +161,8 @@
     background:var(--bg1);flex-wrap:wrap;
   }
   .seek-row{padding:9px 14px 0;background:var(--bg1)}
-  .transport-bar{display:flex;gap:10px;justify-content:center;align-items:center;padding:10px 14px;background:linear-gradient(180deg,#17171f,#121218);border-top:1px solid var(--border);flex-wrap:wrap}
-  .tbtn{min-width:104px;min-height:44px;padding:10px 18px;border-radius:10px;background:var(--bg3);border:1px solid var(--border);font-size:13.5px;font-weight:800;letter-spacing:.3px;color:var(--text)}
+  .transport-bar{display:flex;gap:10px;justify-content:center;align-items:center;padding:12px 14px;background:linear-gradient(180deg,#1e1e28,#14141b);border-top:2px solid var(--accent);box-shadow:0 -6px 18px rgba(0,213,184,.14);flex-wrap:wrap;position:relative;z-index:5}
+  .tbtn{min-width:104px;min-height:48px;padding:10px 18px;border-radius:10px;background:var(--bg3);border:1px solid var(--border);font-size:13.5px;font-weight:800;letter-spacing:.3px;color:var(--text)}
   .tbtn:hover{border-color:#4a4a5c}
   .tbtn-play{background:var(--accent);border-color:var(--accent);color:#04231d;font-size:15px;min-width:136px}
   .tbtn-play:hover{background:#2ee6cb}
@@ -229,6 +229,9 @@
   .tl-tool:hover{border-color:#454556}
   .tl-tool:disabled{opacity:.4;cursor:not-allowed}
   .tl-tool.danger:hover{border-color:var(--danger);color:#ff8ba0}
+  .tl-tool.tl-play{background:var(--accent);border-color:var(--accent);color:#04231d}
+  .tl-tool.tl-play:hover{background:#2ee6cb}
+  .tl-tool.tl-stop{background:#3a1420;border-color:#7a2233;color:#ff8ba0}
   .tl-toolbar .spacer{flex:1}
   .tl-toolbar .zoom-wrap{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:11px}
   .tl-body{flex:1;display:flex;min-height:0}
@@ -334,7 +337,7 @@
 <header class="topbar">
   <div class="logo">
     <div class="logo-badge">▶</div>
-    <div>VidEdit Web<span class="version-tag" id="appVersion">v1.1</span><small>EDITOR VIDEO • ALA CAPCUT</small></div>
+    <div>VidEdit Web<span class="version-tag" id="appVersion">v1.2</span><small>EDITOR VIDEO • ALA CAPCUT</small></div>
   </div>
   <input id="projectName" type="text" value="Proyek Tanpa Judul" title="Nama proyek">
   <div class="spacer"></div>
@@ -675,6 +678,10 @@
   <!-- ===== TIMELINE ===== -->
   <section class="timeline">
     <div class="tl-toolbar">
+      <button class="tl-tool tl-play" id="btnPlayTl" title="Putar / Jeda (Space)">▶ Putar</button>
+      <button class="tl-tool" id="btnPauseTl" title="Jeda tepat di posisi ini">⏸ Jeda</button>
+      <button class="tl-tool tl-stop" id="btnStopTl" title="Berhenti dan kembali ke awal">⏹ Stop</button>
+      <span style="width:8px"></span>
       <button class="tl-tool" id="btnUndo" title="Urungkan (Ctrl+Z)">↩ Urung</button>
       <button class="tl-tool" id="btnRedo" title="Ulangi (Ctrl+Shift+Z)">↪ Ulang</button>
       <span style="width:8px"></span>
@@ -741,8 +748,8 @@
 let __lastErrToast = 0;
 /* === VERSI APLIKASI ===
    Label versi tampil di samping judul. Setiap ada perubahan rilis,
-   naikkan angka terakhir saja di sini: "1.1" -> "1.2" -> "1.3" ... */
-const APP_VERSION = "1.1";
+   naikkan angka terakhir saja di sini: "1.2" -> "1.3" -> "1.4" ... */
+const APP_VERSION = "1.2";
 window.addEventListener("error", function(){
   const now = Date.now();
   if(now - __lastErrToast > 4000){ __lastErrToast = now; try{ toast("Ada gangguan kecil, tapi aplikasi tetap berjalan. Coba ulangi aksi terakhir."); }catch(e){} }
@@ -1919,6 +1926,8 @@ function setPlaying(p){
   if(big) big.textContent = playing? "❚❚ Jeda":"▶ Putar";
   const huge=$("btnPlayHuge");
   if(huge) huge.textContent = playing? "❚❚ JEDA":"▶ PUTAR";
+  const tl=$("btnPlayTl");
+  if(tl) tl.textContent = playing? "❚❚ Jeda":"▶ Putar";
   if(playing && currentTime>=totalDuration()-0.01) currentTime=0;
 }
 function stopPlayback(){
@@ -1966,6 +1975,9 @@ $("btnPlayBig").onclick=()=>setPlaying(!playing);
 $("btnStopBig").onclick=stopPlayback;
 $("btnPlayHuge").onclick=()=>setPlaying(!playing);
 $("btnPauseHuge").onclick=()=>setPlaying(false);
+$("btnPlayTl").onclick=()=>setPlaying(!playing);
+$("btnPauseTl").onclick=()=>setPlaying(false);
+$("btnStopTl").onclick=stopPlayback;
 $("btnStopHuge").onclick=stopPlayback;
 $("btnStartBig").onclick=()=>{ currentTime=0; };
 $("btnEndBig").onclick=()=>{ currentTime=totalDuration(); };
@@ -2206,6 +2218,10 @@ function finalizeExport(){
   toast("Video berhasil diekspor 🎉");
 }
 
+/* Cegah aktivasi tombol bawaan browser dari tombol Space saat keyup — toggle hanya lewat handler keydown */
+document.addEventListener("keyup",e=>{
+  if(e.code==="Space" && e.target && e.target.tagName==="BUTTON") e.preventDefault();
+});
 /* Setelah tombol diklik, lepas fokusnya — mencegah tombol Space memicu klik ganda (play/pause balik dalam sekejap) */
 document.addEventListener("click",e=>{
   const b=e.target.closest && e.target.closest("button");
@@ -2216,7 +2232,7 @@ document.addEventListener("click",e=>{
 document.addEventListener("keydown",e=>{
   const tag=(e.target.tagName||"").toLowerCase();
   if(tag==="input"||tag==="textarea"||tag==="select") return;
-  if(e.code==="Space"){ e.preventDefault(); if(document.activeElement && document.activeElement.blur) document.activeElement.blur(); setPlaying(!playing); }
+  if(e.code==="Space"){ e.preventDefault(); if(e.repeat) return; if(document.activeElement && document.activeElement.blur) document.activeElement.blur(); setPlaying(!playing); }
   else if(e.key==="ArrowRight"){ currentTime=clamp(currentTime+(e.shiftKey?5:1),0,totalDuration()); }
   else if(e.key==="ArrowLeft"){ currentTime=clamp(currentTime-(e.shiftKey?5:1),0,totalDuration()); }
   else if(e.key==="Delete"||e.key==="Backspace"){ deleteSelected(); }
