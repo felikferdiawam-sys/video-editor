@@ -315,7 +315,30 @@ function download(blob, name){
   setTimeout(()=>{ URL.revokeObjectURL(url); a.remove(); }, 1000);
 }
 
-function setProgress(p){ const w=$('progressWrap'); if(p<=0){ w.classList.add('hidden'); $('progressBar').style.width='0%'; return; } w.classList.remove('hidden'); $('progressBar').style.width=(clamp(p,0,1)*100)+'%'; }
+function setProgress(p, text){
+  const w=$('progressWrap');
+  if(p<=0){ hideProgress(); return; }
+  w.classList.remove('hidden','indeterminate');
+  if(text!==undefined) $('progressText').textContent=text;
+  $('progressPercent').textContent=Math.round(clamp(p,0,1)*100)+'%';
+  $('progressBar').style.width=(clamp(p,0,1)*100)+'%';
+}
+function progressStage(text, indeterminate=true){
+  const w=$('progressWrap');
+  w.classList.remove('hidden');
+  $('progressText').textContent=text;
+  if(indeterminate){ w.classList.add('indeterminate'); $('progressPercent').textContent='…'; $('progressBar').style.width='35%'; }
+  else { w.classList.remove('indeterminate'); $('progressBar').style.width='0%'; $('progressPercent').textContent='0%'; }
+}
+function hideProgress(){
+  const w=$('progressWrap');
+  w.classList.add('hidden'); w.classList.remove('indeterminate');
+  $('progressBar').style.width='0%';
+}
+function progressDone(){
+  setProgress(1,'Selesai ✓');
+  setTimeout(hideProgress, 1500);
+}
 function setBusy(b){ const hasAudio=!!state.originalBuffer||state.tracks.length>0; ['exportWavBtn','exportMp3Btn','exportMp4Btn'].forEach(id=>$(id).disabled=(!hasAudio||b)); $('loadBtn').disabled=b; }
 
 async function headOk(url){
@@ -326,6 +349,7 @@ async function ensureFFmpeg(){
   if(state.ffmpeg) return state.ffmpeg;
   if(state.ffmpegPromise) return state.ffmpegPromise;
   log('Memuat FFmpeg...');
+  progressStage('Memuat FFmpeg…', true);
   state.ffmpegPromise=(async()=>{
     try{
       const { FFmpeg } = await import('./vendor/ffmpeg/index.js');
@@ -337,17 +361,20 @@ async function ensureFFmpeg(){
       let coreURL, wasmURL;
       const localReady = (await headOk(base+'ffmpeg-core.js')) && (await headOk(base+'ffmpeg-core.wasm'));
       if(localReady){
+        progressStage('Memuat FFmpeg core (lokal)…', true);
         log('Memakai FFmpeg core lokal (vendor/core/)');
         coreURL = base+'ffmpeg-core.js'; wasmURL = base+'ffmpeg-core.wasm';
       } else {
+        progressStage('Mengunduh FFmpeg core (~32 MB, sekali saja)…', true);
         log('Mengunduh FFmpeg core (~32 MB) dari CDN — sekali saja, lalu ter-cache browser...');
         const CDNB='https://unpkg.com/@ffmpeg/core@0.12.6/dist/esm';
         coreURL = await toBlobURL(CDNB+'/ffmpeg-core.js','text/javascript');
         wasmURL = await toBlobURL(CDNB+'/ffmpeg-core.wasm','application/wasm');
       }
+      progressStage('Inisialisasi WebAssembly…', true);
       await ffmpeg.load({ coreURL, wasmURL });
       state.ffmpeg=ffmpeg; state.fetchFile=fetchFile; log('FFmpeg siap ✓','ok'); return ffmpeg;
-    }catch(e){ log('Gagal memuat FFmpeg: '+((e&&e.message)?e.message:e),'err'); throw e; }
+    }catch(e){ log('Gagal memuat FFmpeg: '+((e&&e.message)?e.message:e),'err'); hideProgress(); throw e; }
   })();
   return state.ffmpegPromise;
 }
@@ -356,16 +383,17 @@ async function extractAudio(file){
   setBusy(true);
   try{
     const ffmpeg=await ensureFFmpeg();
-    log('Mengekstrak audio dari video...'); setProgress(0.05);
+    log('Mengekstrak audio dari video...'); progressStage('Mengekstrak audio dari video…', false);
     await ffmpeg.writeFile('in.mp4', await state.fetchFile(file));
     await ffmpeg.exec(['-i','in.mp4','-vn','-acodec','pcm_s16le','-ar','44100','-ac','2','out.wav']);
+    progressStage('Mendekode audio…', true);
     const data=await ffmpeg.readFile('out.wav');
     const ctx=getCtx();
     let buf;
     try{ buf=await ctx.decodeAudioData(u8ToArrayBuffer(data)); }
     catch(e){ buf=await ctx.decodeAudioData(await file.arrayBuffer()); }
     state.originalBuffer=buf; state.sampleRate=buf.sampleRate;
-    setProgress(1);
+    progressDone();
     // add original track
     const t=makeTrack({ type:'original', name:'🎞️ Audio Video', buffer:buf, start:0, length:buf.duration, loop:false });
     state.tracks.unshift(t);
@@ -374,7 +402,7 @@ async function extractAudio(file){
     enableEditing(true);
   }catch(e){
     log('Gagal mengekstrak audio: '+(e&&e.message||e),'err');
-    setProgress(0);
+    hideProgress();
   }
   setBusy(false);
 }
@@ -383,13 +411,15 @@ async function exportWav(){
   if(!state.originalBuffer && state.tracks.length===0){ log('Belum ada audio untuk diekspor.','err'); return; }
   setBusy(true);
   try{
-    log('Rendering mix...'); setProgress(0.1);
+    log('Rendering mix...'); progressStage('Rendering mix audio…', true);
     const buf=await renderOffline();
+    progressStage('Menulis file WAV…', true);
     const wav=audioBufferToWav(buf);
     download(wav,'hasil-edit.wav');
     log('WAV diekspor ✓','ok');
-  }catch(e){ log('Export WAV gagal: '+e.message,'err'); }
-  setBusy(false); setProgress(0);
+    progressDone();
+  }catch(e){ log('Export WAV gagal: '+e.message,'err'); hideProgress(); }
+  setBusy(false);
 }
 
 async function exportMp3(){
@@ -397,17 +427,22 @@ async function exportMp3(){
   setBusy(true);
   try{
     const ffmpeg=await ensureFFmpeg();
-    log('Rendering mix...'); setProgress(0.1);
+    progressStage('Rendering mix audio…', true);
+    log('Rendering mix...');
     const buf=await renderOffline();
+    progressStage('Menulis audio sementara…', true);
     const wav=audioBufferToWav(buf);
     await ffmpeg.writeFile('in.wav', await state.fetchFile(wav));
     log('Encoding MP3 ('+state.bitrate+' kbps)...');
+    progressStage('Encoding MP3 ('+state.bitrate+' kbps)…', false);
     await ffmpeg.exec(['-i','in.wav','-c:a','libmp3lame','-b:a',state.bitrate+'k','out.mp3']);
+    progressStage('Membaca hasil MP3…', true);
     const data=await ffmpeg.readFile('out.mp3');
     download(new Blob([u8ToArrayBuffer(data)],{type:'audio/mpeg'}),'hasil-edit.mp3');
     log('MP3 diekspor ✓','ok');
-  }catch(e){ log('Export MP3 gagal: '+e.message,'err'); }
-  setBusy(false); setProgress(0);
+    progressDone();
+  }catch(e){ log('Export MP3 gagal: '+e.message,'err'); hideProgress(); }
+  setBusy(false);
 }
 
 async function exportMp4(){
@@ -416,8 +451,10 @@ async function exportMp4(){
   setBusy(true);
   try{
     const ffmpeg=await ensureFFmpeg();
-    log('Rendering mix audio...'); setProgress(0.1);
+    progressStage('Rendering mix audio…', true);
+    log('Rendering mix audio...');
     const buf=await renderOffline();
+    progressStage('Menulis file sementara…', true);
     const wav=audioBufferToWav(buf);
     await ffmpeg.writeFile('in.mp4', await state.fetchFile(state.videoFile));
     await ffmpeg.writeFile('in.wav', await state.fetchFile(wav));
@@ -427,14 +464,18 @@ async function exportMp4(){
     const vSpeed=(origTrack && origTrack.syncVideo!==false) ? origTrack.speed : 1;
     if(Math.abs(vSpeed-1) > 1e-6){
       log('Menyesuaikan kecepatan video ke '+vSpeed.toFixed(2)+'x (setpts)...');
+      progressStage('Menyesuaikan kecepatan video ('+vSpeed.toFixed(2)+'x, re-encode)…', false);
       await ffmpeg.exec(['-i','in.mp4','-i','in.wav','-vf','setpts=PTS/'+vSpeed,'-c:v','libx264','-preset','veryfast','-crf','23','-c:a','aac','-map','0:v:0','-map','1:a:0','-shortest','out3.mp4']);
+      progressStage('Membaca hasil video…', true);
       const data=await ffmpeg.readFile('out3.mp4');
       download(new Blob([u8ToArrayBuffer(data)],{type:'video/mp4'}),'hasil-edit.mp4');
       log('MP4 diekspor ✓ (video '+vSpeed.toFixed(2)+'x)','ok');
-      setBusy(false); setProgress(0); return;
+      progressDone();
+      setBusy(false); return;
     }
 
     log('Menggabungkan audio ke video (MP4)...');
+    progressStage('Menggabungkan audio ke video…', true);
     try{
       await ffmpeg.exec(['-i','in.mp4','-i','in.wav','-c:v','copy','-c:a','aac','-map','0:v:0','-map','1:a:0','-shortest','out.mp4']);
       const data=await ffmpeg.readFile('out.mp4');
@@ -442,13 +483,15 @@ async function exportMp4(){
     }catch(copyErr){
       log('Video stream tidak bisa di-copy ('+(copyErr&&copyErr.message||copyErr)+'), mencoba re-encode H.264...');
       try{ await ffmpeg.deleteFile('out.mp4'); }catch(_){}
+      progressStage('Re-encode video ke H.264…', false);
       await ffmpeg.exec(['-i','in.mp4','-i','in.wav','-c:v','libx264','-preset','veryfast','-crf','23','-c:a','aac','-map','0:v:0','-map','1:a:0','-shortest','out2.mp4']);
       const data=await ffmpeg.readFile('out2.mp4');
       download(new Blob([u8ToArrayBuffer(data)],{type:'video/mp4'}),'hasil-edit.mp4');
     }
     log('MP4 diekspor ✓','ok');
-  }catch(e){ log('Export MP4 gagal: '+e.message,'err'); }
-  setBusy(false); setProgress(0);
+    progressDone();
+  }catch(e){ log('Export MP4 gagal: '+e.message,'err'); hideProgress(); }
+  setBusy(false);
 }
 
 /* ---------------- tracks UI ---------------- */

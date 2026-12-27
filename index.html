@@ -82,8 +82,12 @@
 
     <div id="tracks" class="tracks"></div>
 
-    <div id="progressWrap" class="progress-wrap hidden">
-      <div id="progressBar" class="progress-bar"></div>
+    <div id="progressWrap" class="progress-wrap hidden" role="progressbar" aria-label="Progress export">
+      <div class="progress-label">
+        <span id="progressText">Memproses…</span>
+        <span id="progressPercent" class="progress-percent"></span>
+      </div>
+      <div class="progress-track"><div id="progressBar" class="progress-bar"></div></div>
     </div>
 
     <section class="card logcard">
