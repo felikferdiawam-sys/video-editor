@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>VidEdit Web — Editor Video seperti CapCut</title>
+<title>VidEdit Web v2.0 — Editor Video seperti CapCut</title>
 <style>
   :root{
     --bg0:#0b0b0f; --bg1:#141419; --bg2:#1b1b22; --bg3:#23232c;
@@ -761,6 +761,13 @@
 
 <script>
 "use strict";
+/* Penjaga global: error kecil tidak boleh mematikan aplikasi */
+let __lastErrToast = 0;
+window.addEventListener("error", function(){
+  const now = Date.now();
+  if(now - __lastErrToast > 4000){ __lastErrToast = now; try{ toast("Ada gangguan kecil, tapi aplikasi tetap berjalan. Coba ulangi aksi terakhir."); }catch(e){} }
+});
+window.addEventListener("unhandledrejection", function(){});
 /* ============================================================
    VidEdit Web — editor video ala CapCut di browser (Chrome)
    Tanpa server: semua file diproses lokal di browser.
@@ -852,12 +859,14 @@ function createMediaEl(asset){
     const v=document.createElement("video");
     if(asset.remote) v.crossOrigin="anonymous";
     v.src=asset.url; v.playsInline=true; v.preload="auto"; v.muted=false;
+    v.onerror=()=>toast("Gagal memuat video: "+asset.name);
     pool.appendChild(v); return v;
   }
   if(asset.kind==="audio"){
     const a=document.createElement("audio");
     if(asset.remote) a.crossOrigin="anonymous";
     a.src=asset.url; a.preload="auto";
+    a.onerror=()=>toast("Gagal memuat audio: "+asset.name);
     pool.appendChild(a); return a;
   }
   return null;
@@ -873,6 +882,27 @@ function baseClip(kind){
     text:"", fontSize:48, color:"#ffffff", bg:"#000000", bold:false, italic:false,
     underline:false, fontFamily:"Arial, sans-serif", align:"center"
   };
+}
+// Lengkapi field klip lama/baru agar tidak ada nilai undefined yang merusak fitur
+function normalizeClip(c){
+  const n={...baseClip(c.kind), ...c};
+  if(!n.pitch || n.pitch<=0) n.pitch=1;
+  if(typeof n.pitchSt!=="number") n.pitchSt=0;
+  if(typeof n.volume!=="number") n.volume=1;
+  if(typeof n.speed!=="number" || n.speed<=0) n.speed=1;
+  if(typeof n.opacity!=="number") n.opacity=1;
+  if(typeof n.scale!=="number" || n.scale<=0) n.scale=1;
+  if(typeof n.x!=="number") n.x=0;
+  if(typeof n.y!=="number") n.y=0;
+  if(typeof n.rotation!=="number") n.rotation=0;
+  if(typeof n.start!=="number" || n.start<0) n.start=0;
+  if(typeof n.duration!=="number" || n.duration<=0) n.duration=3;
+  if(typeof n.trimStart!=="number" || n.trimStart<0) n.trimStart=0;
+  if(typeof n.aFadeIn!=="number") n.aFadeIn=0;
+  if(typeof n.aFadeOut!=="number") n.aFadeOut=0;
+  if(typeof n.fadeIn!=="number") n.fadeIn=0;
+  if(typeof n.fadeOut!=="number") n.fadeOut=0;
+  return n;
 }
 function stopClipEl(c){ if(c.el){ try{c.el.pause();}catch(e){} } }
 
@@ -891,7 +921,7 @@ function restoreClips(json){
   clips = data.map(c=>{
     const asset = c.assetId ? assetById(c.assetId) : null;
     if(c.assetId && !asset) return null;
-    const nc = {...baseClip(c.kind), ...c, el:null};
+    const nc = normalizeClip({...c, el:null});
     if(asset && (asset.kind==="video"||asset.kind==="audio")) nc.el=createMediaEl(asset);
     return nc;
   }).filter(Boolean);
@@ -1097,7 +1127,9 @@ function bufferToWav(buffer){
 }
 async function synthSfx(id,dur){
   const sr=44100;
-  const actx=new OfflineAudioContext(1,Math.ceil(sr*dur),sr);
+  const AC=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+  if(!AC) throw new Error("WebAudio tidak didukung browser ini");
+  const actx=new AC(1,Math.ceil(sr*dur),sr);
   const master=actx.createGain(); master.connect(actx.destination);
   const fadeInT=Math.min(0.4,dur*0.08), fadeOutT=Math.min(0.5,dur*0.1);
   master.gain.setValueAtTime(0.0001,0);
@@ -1621,7 +1653,7 @@ $("pDelete").onclick=()=>deleteSelected();
 
 /* ---------------- Aksi klip: potong, duplikat, hapus ---------------- */
 function cloneClipObject(c){
-  const nc={...c, id:uid(), el:null};
+  const nc=normalizeClip({...c, id:uid(), el:null});
   const asset=c.assetId? assetById(c.assetId):null;
   if(asset && (asset.kind==="video"||asset.kind==="audio")) nc.el=createMediaEl(asset);
   return nc;
@@ -1753,24 +1785,29 @@ function desiredVolume(c){
 function syncMedia(){
   for(const c of clips){
     if(!c.el) continue;
-    const el=c.el;
-    const active=isActive(c);
-    const speed=effectiveRate(c);
-    const local=c.trimStart+ (currentTime-c.start)*speed;
-    if(el._gain) el._gain.gain.value=desiredVolume(c); else { try{ el.volume=desiredVolume(c); }catch(e){} }
-    if(active){
-      el.playbackRate=speed;
-      if("preservesPitch" in el) el.preservesPitch = !(c.pitch && c.pitch!==1);
-      else if("mozPreservesPitch" in el) el.mozPreservesPitch = !(c.pitch && c.pitch!==1);
-      if(Math.abs(el.currentTime-local)>0.4){ try{ el.currentTime=local; }catch(e){} }
-      if(playing && el.paused) el.play().catch(()=>{});
-    } else {
-      if(!el.paused) el.pause();
-      // saat scrubbing/jeda, posisikan video aktif agar frame tepat
-      if(!playing && (c.kind==="main"||c.kind==="overlayVideo") && el.tagName==="VIDEO" && Math.abs(el.currentTime-local)>0.06){
-        try{ el.currentTime=local; }catch(e){}
+    try{
+      const el=c.el;
+      const active=isActive(c);
+      const speed=effectiveRate(c);
+      const local=Math.max(0, (c.trimStart||0) + (currentTime-c.start)*speed);
+      if(el._gain){ try{ el._gain.gain.value=desiredVolume(c); }catch(e){} }
+      else { try{ el.volume=desiredVolume(c); }catch(e){} }
+      if(active){
+        try{ el.playbackRate=speed; }catch(e){}
+        try{
+          if("preservesPitch" in el) el.preservesPitch = !(c.pitch && c.pitch!==1);
+          else if("mozPreservesPitch" in el) el.mozPreservesPitch = !(c.pitch && c.pitch!==1);
+        }catch(e){}
+        if(el.ended || Math.abs(el.currentTime-local)>0.4){ try{ el.currentTime=local; }catch(e){} }
+        if(playing && el.paused){ const pr=el.play(); if(pr && pr.catch) pr.catch(()=>{}); }
+      } else {
+        if(!el.paused){ try{ el.pause(); }catch(e){} }
+        // saat scrubbing/jeda, posisikan video aktif agar frame tepat
+        if(!playing && (c.kind==="main"||c.kind==="overlayVideo") && el.tagName==="VIDEO" && Math.abs(el.currentTime-local)>0.06){
+          try{ el.currentTime=local; }catch(e){}
+        }
       }
-    }
+    }catch(e){ /* satu elemen bermasalah tidak boleh menghentikan elemen lain */ }
   }
 }
 function drawImageContain(mediaEl, mw, mh){
@@ -1912,29 +1949,35 @@ function stopPlayback(){
 }
 function loop(ts){
   requestAnimationFrame(loop);
-  if(lastTs==null) lastTs=ts;
-  const dt=Math.min(0.1,(ts-lastTs)/1000); lastTs=ts;
-  const total=totalDuration();
-  if(playing){
-    currentTime+=dt;
-    if(exporting){
-      const pct=clamp(currentTime/total*100,0,100);
-      $("exportProgressBar").style.width=pct+"%";
-      $("exportStatus").textContent="Merekam… "+Math.round(pct)+"%  ("+fmt(currentTime)+" / "+fmt(total)+") — jangan pindah tab";
-      if(currentTime>=total) stopExport();
-    } else if(currentTime>=total){
-      if($("loopToggle").checked){ currentTime=0; }
-      else { currentTime=total; setPlaying(false); }
+  try{
+    if(lastTs==null) lastTs=ts;
+    const dt=Math.min(0.1,(ts-lastTs)/1000); lastTs=ts;
+    const total=totalDuration();
+    if(playing){
+      currentTime+=dt;
+      if(exporting){
+        const pct=total>0? clamp(currentTime/total*100,0,100) : 0;
+        const bar=$("exportProgressBar"); if(bar) bar.style.width=pct+"%";
+        const st=$("exportStatus"); if(st) st.textContent="Merekam… "+Math.round(pct)+"%  ("+fmt(currentTime)+" / "+fmt(total)+") — jangan pindah tab";
+        if(total>0 && currentTime>=total) stopExport();
+      } else if(currentTime>=total){
+        const lp=$("loopToggle");
+        if(lp && lp.checked){ currentTime=0; }
+        else { currentTime=total; setPlaying(false); }
+      }
     }
-  }
-  if(currentTime>total) currentTime=total;
-  syncMedia();
-  drawFrame();
-  updatePlayhead();
-  // timeline mengikuti playhead saat diputar
-  if(playing){
-    const sc=$("tlScroll"), x=currentTime*pps;
-    if(x>sc.scrollLeft+sc.clientWidth-60 || x<sc.scrollLeft) sc.scrollLeft=Math.max(0,x-80);
+    if(currentTime>total) currentTime=total;
+    syncMedia();
+    drawFrame();
+    updatePlayhead();
+    // timeline mengikuti playhead saat diputar
+    if(playing){
+      const sc=$("tlScroll"), x=currentTime*pps;
+      if(sc && (x>sc.scrollLeft+sc.clientWidth-60 || x<sc.scrollLeft)) sc.scrollLeft=Math.max(0,x-80);
+    }
+  }catch(e){
+    const now=Date.now();
+    if(now-__lastErrToast>5000){ __lastErrToast=now; try{ toast("Ada gangguan kecil saat memutar — aplikasi tetap berjalan."); }catch(_){} }
   }
 }
 
@@ -2059,7 +2102,7 @@ $("openProjectInput").addEventListener("change", async e=>{
     for(const sc of data.clips||[]){
       const asset=sc.assetId? assetById(sc.assetId):null;
       if(sc.assetId && !asset) continue;
-      const c={...baseClip(sc.kind), ...sc, el:null};
+      const c=normalizeClip({...sc, el:null});
       if(asset&&(asset.kind==="video"||asset.kind==="audio")) c.el=createMediaEl(asset);
       clips.push(c);
     }
@@ -2069,7 +2112,7 @@ $("openProjectInput").addEventListener("change", async e=>{
 });
 
 /* ---------------- Ekspor video (MediaRecorder) ---------------- */
-let recorder=null, exportChunks=[], exportTimer=null, exportMime="video/webm", activeRecordDest=null;
+let recorder=null, exportChunks=[], exportTimer=null, exportMime="video/webm", activeRecordDest=null, exportFinalized=false;
 function pickMime(){
   const cands=["video/mp4;codecs=avc1,mp4a","video/mp4","video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"];
   for(const m of cands) if(window.MediaRecorder && MediaRecorder.isTypeSupported(m)) return m;
@@ -2094,6 +2137,8 @@ $("btnCloseExport").onclick=()=>{
 };
 $("btnDoExport").onclick=async()=>{
   if(exporting) return;
+  if(!window.MediaRecorder){ toast("Browser ini tidak mendukung perekaman video. Gunakan Chrome terbaru ya."); return; }
+  if(typeof cv.captureStream!=="function"){ toast("Browser ini tidak mendukung ekspor video. Gunakan Chrome terbaru ya."); return; }
   const total=totalDuration(); if(total<=0) return;
 
   // siapkan audio context global (dipakai ulang antar ekspor)
@@ -2104,20 +2149,22 @@ $("btnDoExport").onclick=async()=>{
     recordDest=audioCtxGlobal.createMediaStreamDestination();
     activeRecordDest=recordDest;
     for(const c of clips){
-      if(!c.el) continue;
-      if(!c.el._gain){
-        const src=audioCtxGlobal.createMediaElementSource(c.el);
-        const g=audioCtxGlobal.createGain();
-        src.connect(g); g.connect(audioCtxGlobal.destination);
-        c.el._srcNode=src; c.el._gain=g;
-      }
-      try{ c.el._gain.disconnect(); }catch(e){}
-      c.el._gain.connect(recordDest);
-      c.el._gain.gain.value=desiredVolume(c);
+      if(!c.el || c.el._audioBlocked) continue;
+      try{
+        if(!c.el._gain){
+          const src=audioCtxGlobal.createMediaElementSource(c.el);
+          const g=audioCtxGlobal.createGain();
+          src.connect(g); g.connect(audioCtxGlobal.destination);
+          c.el._srcNode=src; c.el._gain=g;
+        }
+        try{ c.el._gain.disconnect(); }catch(e){}
+        c.el._gain.connect(recordDest);
+        c.el._gain.gain.value=desiredVolume(c);
+      }catch(e){ c.el._audioBlocked=true; }
     }
   }catch(err){ recordDest=null; }
 
-  exporting=true;
+  exporting=true; exportFinalized=false;
   $("btnDoExport").disabled=true; $("btnDoExport").textContent="⏳ Mengekspor…";
   $("exportProgressWrap").classList.remove("hidden");
   $("exportDownload").innerHTML="";
@@ -2157,6 +2204,8 @@ function stopExport(){
   else finalizeExport();
 }
 function finalizeExport(){
+  if(exportFinalized) return;
+  exportFinalized=true;
   if(!exporting && !exportChunks.length) return;
   exporting=false; setPlaying(false);
   clearTimeout(exportTimer);
@@ -2193,12 +2242,13 @@ document.addEventListener("keydown",e=>{
 });
 
 /* ---------------- Init ---------------- */
-renderFilters();
-renderStickers();
-renderSfxGrid();
-renderAssets();
-renderTimeline();
-renderProps();
+function safeInit(name,fn){ try{ fn(); }catch(e){ console.warn("Gagal inisialisasi:",name,e); } }
+safeInit("filter",renderFilters);
+safeInit("sticker",renderStickers);
+safeInit("sfx",renderSfxGrid);
+safeInit("assets",renderAssets);
+safeInit("timeline",renderTimeline);
+safeInit("props",renderProps);
 requestAnimationFrame(loop);
 </script>
 </body>
