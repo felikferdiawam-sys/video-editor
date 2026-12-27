@@ -252,6 +252,7 @@ async function play(){
   }
   state.scheduled.push({ master: input, sources });
   state.startCtxTime=ctx.currentTime; state.startOffset=state.playhead; state.isPlaying=true;
+  $('videoEndHint').classList.add('hidden');
   const orig=state.tracks.find(t=>t.type==='original');
   if(state.videoURL){
     const v=$('video');
@@ -290,13 +291,17 @@ function pausePlayback(){
 
 function fullStop(reset){
   pausePlayback();
-  if(reset){ state.playhead=0; updatePlayhead(); updateTime(); }
+  if(reset){
+    state.playhead=0; updatePlayhead(); updateTime();
+    const v=$('video');
+    if(v && state.videoURL){ try{ v.currentTime = videoTimeFor(0); v.playbackRate = clampVideoRate(effectiveVideoSpeed()); }catch(e){} $('videoEndHint').classList.add('hidden'); }
+  }
 }
 
 function seek(t){
   t=clamp(t,0,state.totalDuration);
   if(state.isPlaying){ pausePlayback(); state.playhead=t; play(); }
-  else { state.playhead=t; updatePlayhead(); updateTime(); const v=$('video'); if(v&&state.videoURL){ try{ v.currentTime = videoTimeFor(t); v.playbackRate = clampVideoRate(effectiveVideoSpeed()); }catch(e){} } }
+  else { state.playhead=t; updatePlayhead(); updateTime(); $('videoEndHint').classList.add('hidden'); const v=$('video'); if(v&&state.videoURL){ try{ v.currentTime = videoTimeFor(t); v.playbackRate = clampVideoRate(effectiveVideoSpeed()); }catch(e){} } }
 }
 
 /* ---------------- offline render + export ---------------- */
@@ -755,13 +760,23 @@ function init(){
     applyVideoSpeedToPreview(); updateVideoSpeedUI();
   };
 
+  // preview = hasil edit, bukan file asli: kunci mute & pasang indikator
+  const vel=$('video');
+  vel.muted=true; vel.defaultMuted=true;
+  try{ vel.disableRemotePlayback=true; }catch(e){}
+  vel.addEventListener('volumechange', ()=>{ if(!vel.muted) vel.muted=true; });
+  vel.addEventListener('ended', ()=>{ $('videoEndHint').classList.remove('hidden'); });
+
   // file input
   $('videoFile').addEventListener('change', e=>{
     const f=e.target.files[0]; if(!f) return;
     state.videoFile=f;
     if(state.videoURL) URL.revokeObjectURL(state.videoURL);
     state.videoURL=URL.createObjectURL(f);
-    $('video').src=state.videoURL;
+    const v=$('video');
+    v.src=state.videoURL;
+    v.muted=true;
+    $('videoEndHint').classList.add('hidden');
     $('videoName').textContent=f.name;
     $('loadBtn').disabled=false;
   });

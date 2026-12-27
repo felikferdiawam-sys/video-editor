@@ -74,6 +74,11 @@ select{width:100%;background:#222b36;color:var(--txt);border:1px solid var(--lin
   border-radius:8px;padding:10px 12px;cursor:pointer;font-size:13px;color:var(--txt);transition:.15s}
 .upload-btn:hover{border-color:var(--accent2)}
 .upload-btn input{display:none}
+.video-frame{position:relative}
+.preview-badge{position:absolute;top:8px;left:8px;background:rgba(52,211,153,.92);color:#04241a;
+  font-size:11px;font-weight:700;padding:4px 9px;border-radius:6px;pointer-events:none;letter-spacing:.3px}
+.video-end{position:absolute;bottom:8px;left:8px;right:8px;background:rgba(0,0,0,.75);color:#ffd479;
+  font-size:11px;padding:7px 10px;border-radius:6px;pointer-events:none;text-align:center}
 .video-speed{margin-top:10px;background:#161d26;border:1px solid var(--line);border-radius:8px;padding:10px}
 .video-speed input[type=range]{width:100%;margin-top:6px}
 .vs-row{display:flex;align-items:center;gap:8px}
