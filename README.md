@@ -20,7 +20,7 @@ Semua file diproses lokal di browser, jadi video kamu tidak di-upload ke mana pu
 - ⏩ **Kecepatan** 0.25×–4×, **volume**, **fade masuk/keluar**
 - 🔄 **Posisi, skala, rotasi, balik horizontal, opasitas** untuk setiap klip
 - 📐 **Rasio aspek** 16:9 (YouTube), 9:16 (TikTok/Reels), 1:1, 4:5 (Instagram)
-- ⏯️ **Pratinjau real-time** di canvas dengan kontrol play/jeda & scrub timeline
+- ⏯️ **Pratinjau real-time** di canvas — tombol **▶ Putar / ❚❚ Jeda** dan **⏹ Stop** (berhenti & kembali ke awal) di bawah pratinjau, progress bar yang bisa digeser, plus scrub timeline
 - ⬆ **Ekspor video** (WebM/MP4 bila didukung Chrome) langsung terunduh
 - 💾 **Simpan / buka proyek** sebagai file `.json` (metadata)
 
