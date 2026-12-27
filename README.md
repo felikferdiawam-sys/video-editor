@@ -7,6 +7,7 @@ Cocok untuk menambahkan efek suara (hujan, angin, burung, ombak, guntur, api, ja
 ## ✨ Fitur
 
 - **Ekstrak audio dari video** (via FFmpeg.wasm) — mendukung MP4, MKV, WebM, dll.
+- **Layout ala CapCut** — menu ikon di sisi kiri (🎬 Video / 🎵 Audio / ⬇️ Export) membuka panel kanan yang relevan: **Edit Video** (kecepatan, crop, freeze, repeat, warna, partikel), **Audio** (tambah efek suara + Master EQ), **Export** (bitrate, WAV/MP3/MP4). Area tengah = stage preview + timeline. Klip video menampilkan **thumbnail filmstrip**, track audio menampilkan **waveform** (cyan = original, ungu = efek).
 - **Efek suara prosedural** — dibuat otomatis di browser: Hujan 🌧️, Angin 🌬️, Burung 🐦, Ombak 🌊, Guntur ⛈️, Api 🔥
 - **Upload efek sendiri** — mp3/wav jadi track baru.
 - **🎬 Video — Mode CapCut** (lane di atas timeline) — video tampil sebagai **klip di lane** dan bisa diedit seperti editor video sungguhan:
@@ -30,7 +31,7 @@ Cocok untuk menambahkan efek suara (hujan, angin, burung, ombak, guntur, api, ja
 - **Export**:
   - WAV (PCM 16-bit, lossless)
   - MP3 (128 / 192 / 256 / 320 kbps)
-  - **Video MP4** — audio hasil edit dimasukkan kembali ke video (video stream di-copy, tanpa re-encode gambar)
+  - **Video MP4** — audio hasil edit dimasukkan kembali ke video. Sumber MP4/H.264 memakai `-c:v copy` (tanpa re-encode gambar); sumber non-MP4 (mis. WebM) otomatis di-re-encode ke H.264.
 
 ## 🚀 Cara pakai
 
@@ -95,6 +96,6 @@ push-to-github.sh — skrip bantu push ke GitHub lewat git
 Semua pemrosesan dilakukan di browser Anda. Tidak ada video/audio yang dikirim ke server mana pun.
 
 ## ⚠️ Catatan
-- Export **Video MP4** menggunakan `-c:v copy`, jadi codec video tidak diubah — hasil cepat & kualitas video identik aslinya.
+- Export **Video MP4** dari sumber MP4/H.264 menggunakan `-c:v copy` (hasil cepat & kualitas identik aslinya). Sumber WebM/VP9 otomatis di-re-encode ke H.264 karena codec itu tidak bisa dimasukkan apa adanya ke kontainer MP4.
 - Efek suara bersifat sintetis/prosedural (bukan rekaman asli). Untuk hasil lebih realistis, gunakan fitur **Upload efek sendiri** dengan file audio asli.
 - Browser yang didukung: Chrome/Edge/Firefox modern (perlu Web Audio API + `AudioContext`).

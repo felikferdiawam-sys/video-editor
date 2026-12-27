@@ -14,18 +14,27 @@
     <button id="loadBtn" class="btn primary" disabled>Muat &amp; Ekstrak Audio</button>
     <span id="videoName" class="filename"></span>
   </div>
+  <button id="topExportBtn" class="btn primary topbar-export" title="Buka panel Export">⬇️ Export</button>
 </header>
 
-<main class="layout">
-  <!-- KIRI: preview + tambah efek + master -->
-  <aside class="panel left">
-    <section class="card">
+<main class="layout capcut">
+  <!-- RAIL KIRI (menu utama ala CapCut) -->
+  <nav class="rail" aria-label="Menu editor">
+    <button class="rail-btn on" data-tab="tabVideo" title="Edit Video">🎬<small>Video</small></button>
+    <button class="rail-btn" data-tab="tabAudio" title="Edit Audio &amp; Efek">🎵<small>Audio</small></button>
+    <button class="rail-btn" data-tab="tabExport" title="Export hasil">⬇️<small>Export</small></button>
+  </nav>
+
+  <!-- TENGAH: preview + transport + timeline -->
+  <section class="stage">
+<section class="card">
       <h3>Preview — Hasil Edit</h3>
       <div class="video-frame">
         <div class="crop-zoom" id="cropZoom">
           <video id="video" playsinline muted tabindex="-1"></video>
           <canvas id="videoFxCanvas" class="fx-canvas"></canvas>
         </div>
+        <video id="thumbVideo" class="hidden-video" muted playsinline preload="auto"></video>
         <div id="cropOverlay" class="crop-overlay hidden" aria-hidden="true">
           <div class="co-mask" id="coTop"></div>
           <div class="co-mask" id="coBottom"></div>
@@ -50,41 +59,6 @@
       </div>
       <p class="hint">Preview memutar <b>hasil edit</b> (bukan file asli) — audio = mix semua track, video ikut kecepatan/retiming.</p>
     </section>
-
-    <section class="card">
-      <h3>Tambah Efek Suara</h3>
-      <p class="hint">Efek dibuat otomatis di browser.</p>
-      <div id="addEffectBtns" class="effect-grid"></div>
-      <div class="upload-row">
-        <label class="upload-btn">📁 Upload efek sendiri
-          <input type="file" id="effectFile" accept="audio/*" />
-        </label>
-        <span class="hint">mp3 / wav → jadi satu track yang bisa di-split &amp; dihapus.</span>
-      </div>
-    </section>
-
-    <section class="card">
-      <h3>Master</h3>
-      <div id="masterControls" class="controls"></div>
-      <div class="field">
-        <label>Bitrate Export</label>
-        <select id="bitrate">
-          <option value="128">128 kbps</option>
-          <option value="192" selected>192 kbps</option>
-          <option value="256">256 kbps</option>
-          <option value="320">320 kbps</option>
-        </select>
-      </div>
-      <div class="exports">
-        <button id="exportWavBtn" class="btn" disabled>Export WAV</button>
-        <button id="exportMp3Btn" class="btn" disabled>Export MP3</button>
-        <button id="exportMp4Btn" class="btn" disabled>Export Video MP4</button>
-      </div>
-    </section>
-  </aside>
-
-  <!-- KANAN: timeline + track -->
-  <section class="panel right">
     <div class="transport">
       <button id="playBtn" class="btn primary" disabled>▶ Play</button>
       <button id="stopBtn" class="btn" disabled>■ Stop</button>
@@ -106,8 +80,41 @@
       </div>
     </div>
 
-    <!-- MENU EDIT VIDEO (di atas track Audio Video) -->
-    <section class="card video-editor" id="videoEditorCard">
+    <!-- LANE VIDEO CAPCUT (Potong · Sisip · Drag · Perpanjang) -->
+    <section class="card video-lanes" id="videoLanesCard">
+      <div class="ve-head">
+        <h3>🎬 Video — Mode CapCut</h3>
+        <div class="vl-actions">
+          <button id="videoSplitBtn" class="mini" title="Potong klip di posisi playhead">✂ Potong di playhead</button>
+          <button id="videoInsertBtn" class="mini" title="Salin klip terpilih ke lane sebelahnya (di bawah = video tampak jika tidak tertutup lane utama)">⬇ Sisipkan di bawah</button>
+          <button id="videoDeleteBtn" class="mini" title="Hapus klip terpilih">🗑 Hapus</button>
+        </div>
+      </div>
+      <div class="lane-row" data-lane="main">
+        <div class="lane-label">🎬<br /><small>Utama</small></div>
+        <div class="lane-track" id="laneMain"></div>
+      </div>
+      <div class="lane-row" data-lane="overlay">
+        <div class="lane-label">🎥<br /><small>Bawah</small></div>
+        <div class="lane-track" id="laneOverlay"></div>
+      </div>
+      <p class="hint">Klik = pilih · seret badan = pindah (bisa antar lane) · seret tepi = pangkas/perpanjang.</p>
+    </section>
+    <div id="tracks" class="tracks"></div>
+    <div id="progressWrap" class="progress-wrap hidden" role="progressbar" aria-label="Progress export">
+      <div class="progress-label">
+        <span id="progressText">Memproses…</span>
+        <span id="progressPercent" class="progress-percent"></span>
+      </div>
+      <div class="progress-track"><div id="progressBar" class="progress-bar"></div></div>
+    </div>
+
+  </section>
+
+  <!-- KANAN: panel kontekstual -->
+  <aside class="sidepanel">
+    <!-- TAB VIDEO -->
+    <section class="card video-editor panel-page" id="tabVideo">
       <div class="ve-head">
         <h3>🎞️ Edit Video</h3>
         <button id="videoFxReset" class="mini" title="Kembalikan semua editan video">↺ Reset Video</button>
@@ -166,43 +173,49 @@
       </div>
       <p class="hint">Perubahan ikut ke preview &amp; <b>Export MP4</b>.</p>
     </section>
-
-    <!-- LANE VIDEO CAPCUT (Potong · Sisip · Drag · Perpanjang) -->
-    <section class="card video-lanes" id="videoLanesCard">
-      <div class="ve-head">
-        <h3>🎬 Video — Mode CapCut</h3>
-        <div class="vl-actions">
-          <button id="videoSplitBtn" class="mini" title="Potong klip di posisi playhead">✂ Potong di playhead</button>
-          <button id="videoInsertBtn" class="mini" title="Salin klip terpilih ke lane sebelahnya (di bawah = video tampak jika tidak tertutup lane utama)">⬇ Sisipkan di bawah</button>
-          <button id="videoDeleteBtn" class="mini" title="Hapus klip terpilih">🗑 Hapus</button>
-        </div>
+    <div class="panel-page hidden" id="tabAudio">
+<section class="card">
+      <h3>Tambah Efek Suara</h3>
+      <p class="hint">Efek dibuat otomatis di browser.</p>
+      <div id="addEffectBtns" class="effect-grid"></div>
+      <div class="upload-row">
+        <label class="upload-btn">📁 Upload efek sendiri
+          <input type="file" id="effectFile" accept="audio/*" />
+        </label>
+        <span class="hint">mp3 / wav → jadi satu track yang bisa di-split &amp; dihapus.</span>
       </div>
-      <div class="lane-row" data-lane="main">
-        <div class="lane-label">🎬<br /><small>Utama</small></div>
-        <div class="lane-track" id="laneMain"></div>
-      </div>
-      <div class="lane-row" data-lane="overlay">
-        <div class="lane-label">🎥<br /><small>Bawah</small></div>
-        <div class="lane-track" id="laneOverlay"></div>
-      </div>
-      <p class="hint">Klik = pilih · seret badan = pindah (bisa antar lane) · seret tepi = pangkas/perpanjang.</p>
     </section>
+<section class="card">
+      <h3>🎚️ Master (EQ)</h3>
+      <div id="masterControls" class="controls"></div>
 
-    <div id="tracks" class="tracks"></div>
-
-    <div id="progressWrap" class="progress-wrap hidden" role="progressbar" aria-label="Progress export">
-      <div class="progress-label">
-        <span id="progressText">Memproses…</span>
-        <span id="progressPercent" class="progress-percent"></span>
-      </div>
-      <div class="progress-track"><div id="progressBar" class="progress-bar"></div></div>
+    </section>
     </div>
-
-    <section class="card logcard">
+    <div class="panel-page hidden" id="tabExport">
+<section class="card">
+      <h3>⬇️ Export</h3>
+      <div class="field">
+        <label>Bitrate Audio</label>
+        <select id="bitrate">
+          <option value="128">128 kbps</option>
+          <option value="192" selected>192 kbps</option>
+          <option value="256">256 kbps</option>
+          <option value="320">320 kbps</option>
+        </select>
+      </div>
+      <div class="exports">
+        <button id="exportWavBtn" class="btn" disabled>🎵 Export WAV</button>
+        <button id="exportMp3Btn" class="btn" disabled>🎧 Export MP3</button>
+        <button id="exportMp4Btn" class="btn primary" disabled>🎬 Export Video MP4</button>
+      </div>
+      <p class="hint">Audio: mix semua track. Video: full hasil edit (lane, freeze, repeat, crop, efek).</p>
+    </section>
+<section class="card logcard">
       <h3>Log / Status</h3>
       <div id="status" class="status"></div>
     </section>
-  </section>
+    </div>
+  </aside>
 </main>
 
 <script src="app.js"></script>

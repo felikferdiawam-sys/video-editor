@@ -7,12 +7,25 @@
 body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;
   background:var(--bg);color:var(--txt);font-size:14px}
 .topbar{display:flex;align-items:center;justify-content:space-between;gap:16px;
-  padding:12px 18px;background:var(--panel);border-bottom:1px solid var(--line)}
+  padding:10px 18px;background:#11151c;border-bottom:1px solid #232b36;position:sticky;top:0;z-index:50}
+.brand{font-weight:800;letter-spacing:.3px}
+.topbar-export{margin-left:auto;white-space:nowrap}
 .brand{font-weight:700;font-size:18px;display:flex;align-items:center;gap:8px}
 .filebox{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .filename{color:var(--muted);font-size:12px}
-.layout{display:grid;grid-template-columns:340px 1fr;gap:16px;padding:16px;align-items:start}
-.panel.left{position:sticky;top:16px}
+.layout.capcut{display:grid;grid-template-columns:64px minmax(0,1fr) 350px;gap:14px;padding:14px 16px;max-width:1560px;margin:0 auto;align-items:start}
+.stage{display:flex;flex-direction:column;gap:10px;min-width:0}
+.sidepanel{display:flex;flex-direction:column;gap:10px;min-width:0;position:sticky;top:64px}
+.panel-page{display:flex;flex-direction:column;gap:10px}
+.panel-page.hidden{display:none}
+/* rail menu ala CapCut */
+.rail{display:flex;flex-direction:column;gap:10px;position:sticky;top:64px}
+.rail-btn{width:60px;height:62px;border:1px solid var(--line);background:#161b22;color:var(--muted);
+  border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  cursor:pointer;font-size:21px;transition:.15s}
+.rail-btn small{font-size:8px;letter-spacing:.6px;text-transform:uppercase}
+.rail-btn:hover{border-color:#22d3ee;color:#aee9ff;transform:translateY(-1px)}
+.rail-btn.on{border-color:#22d3ee;color:#22d3ee;background:#12232b;box-shadow:0 0 14px rgba(34,211,238,.28)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:16px}
 .card h3{margin:0 0 10px;font-size:14px;color:var(--accent2)}
 .hint{color:var(--muted);font-size:12px;margin:6px 0 0;line-height:1.4}
@@ -53,7 +66,7 @@ select{width:100%;background:#222b36;color:var(--txt);border:1px solid var(--lin
 .track-head .mini.on{background:var(--warn);color:#1a1205;border-color:var(--warn)}
 .track-head .mini.del{background:#3a2326;border-color:#5a2a2e;color:var(--danger)}
 .track-body{flex:1;padding:8px;overflow-x:auto}
-.bar{position:absolute;top:6px;height:26px;border-radius:6px;
+.bar{position:absolute;top:5px;height:34px;border-radius:6px;
   background:linear-gradient(180deg,#3a6ea5,#2a4f78);border:1px solid #5a8fd0;
   display:flex;align-items:center;padding:0 8px;font-size:11px;color:#dfeaff;white-space:nowrap;overflow:hidden}
 .bar.effect{background:linear-gradient(180deg,#2f8f6b,#1f6b4e);border-color:#3fbf8f}
@@ -124,7 +137,8 @@ select{width:100%;background:#222b36;color:var(--txt);border:1px solid var(--lin
 .status .err{color:var(--danger)}
 .status .ok{color:var(--accent2)}
 .logcard{margin-top:4px}
-@media(max-width:900px){.layout{grid-template-columns:1fr}.panel.left{position:static}}
+@media(max-width:1150px){.layout.capcut{grid-template-columns:56px minmax(0,1fr)}.sidepanel{position:static;grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}}
+@media(max-width:760px){.layout.capcut{grid-template-columns:1fr;padding:10px}.rail{position:static;flex-direction:row;order:-1}.sidepanel{grid-template-columns:1fr}.topbar{flex-wrap:wrap}}
 
 /* ---- drag & drop: crop overlay + ruler marks ---- */
 .crop-overlay{position:absolute;inset:0;z-index:6;touch-action:none;user-select:none}
@@ -183,3 +197,19 @@ select{width:100%;background:#222b36;color:var(--txt);border:1px solid var(--lin
 .vc-right{right:0;border-radius:0 5px 5px 0}
 .vc-edge:hover{background:rgba(255,255,255,.45)}
 .vl-actions{display:flex;gap:6px;flex-wrap:wrap}
+
+/* ---- CapCut timeline: filmstrip + waveform ---- */
+.hidden-video{position:absolute;width:2px;height:2px;opacity:0;pointer-events:none;left:-9999px}
+.vc-thumbs{position:absolute;inset:0;display:flex;gap:2px;overflow:hidden;border-radius:4px}
+.vc-thumbs img{flex:1 1 0;min-width:0;height:100%;object-fit:cover}
+.vc-name{position:relative;z-index:1;pointer-events:none;white-space:nowrap;font-size:9px;color:#fff;
+  text-shadow:0 1px 2px #000,0 0 4px #000;background:rgba(0,0,0,.28);border-radius:3px;padding:0 3px}
+.vclip{display:flex;align-items:center;justify-content:center}
+.bar-wave{position:absolute;left:0;bottom:0;height:100%;width:100%;opacity:.85;pointer-events:none}
+.bar-name{position:relative;z-index:1;font-size:10px;padding:0 6px;text-shadow:0 1px 2px #000,0 0 4px #000}
+
+/* ---- CapCut panel feel ---- */
+.timeline-wrap{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px 10px}
+.ruler{border-bottom:1px dashed var(--line)}
+.tracks{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px}
+.preview-card h3, .video-lanes h3, .video-editor h3{letter-spacing:.3px}
