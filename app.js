@@ -39,7 +39,8 @@ const state = {
   zoom: 100,
   videoSpeed: 1, // pengali kecepatan video (independen, di atas sync audio)
   videoCrop: { enabled:false, left:0, right:0, top:0, bottom:0 },
-  videoFreeze: { enabled:false, atBase:0, dur:2 },
+  videoFreeze: { enabled:false, at:0, dur:2 }, // 'at' = posisi pada SUMBU FINAL (output)
+  videoRepeat: { enabled:false, start:0, end:3, count:2 }, // repeat segmen [start,end] sebanyak count kali TOTAL (video saja)
 };
 
 let trackSeq = 0;
@@ -132,11 +133,39 @@ async function renderEffect(type, dur=6){
   return off.startRendering();
 }
 
-/* ---------------- freeze & crop helpers ---------------- */
+/* ---------------- edit video: repeat + freeze + crop ----------------
+   Sumbu waktu:
+     base axis   = timeline audio (0..totalDuration)
+     pre-freeze  = base + repeat diterapkan
+     final axis  = pre-freeze + freeze (dipakai ruler/playhead)
+   Freeze & repeat HANYA memengaruhi video — audio tetap kontinu. */
 function freezeActive(){ const f=state.videoFreeze; return !!(f && f.enabled && f.dur>0.01); }
-function effDur(){ return state.totalDuration + (freezeActive()? Math.min(state.videoFreeze.dur,600) : 0); }
-function outPos(b){ return freezeActive() && b>=state.videoFreeze.atBase ? b+state.videoFreeze.dur : b; }
-function outToBase(o){ const f=state.videoFreeze; if(!freezeActive()) return o; if(o<f.atBase) return o; if(o<f.atBase+f.dur) return f.atBase; return o-f.dur; }
+function repeatActive(){ const r=state.videoRepeat; return !!(r && r.enabled && (r.count|0)>1 && (r.end-r.start)>0.05); }
+function repeatExtra(){ const r=state.videoRepeat; return repeatActive()? (r.count-1)*(r.end-r.start) : 0; }
+function effDur(){ return state.totalDuration + repeatExtra() + (freezeActive()? Math.min(state.videoFreeze.dur,600) : 0); }
+// pre-freeze axis → base axis (undo repeat)
+function repeatOutToBase(p){
+  const r=state.videoRepeat; if(!repeatActive()) return p;
+  const A=r.start, B=r.end, L=B-A, N=r.count;
+  if(p<A) return p;
+  if(p<A+N*L) return A+((p-A)%L);
+  return B+(p-A-N*L);
+}
+// final axis → pre-freeze axis (undo freeze)
+function finalToPreFreeze(o){
+  const f=state.videoFreeze; if(!freezeActive()) return o;
+  if(o<f.at) return o;
+  if(o<f.at+f.dur) return f.at;
+  return o-f.dur;
+}
+// final axis → base axis
+function outToBase(o){ return repeatOutToBase(finalToPreFreeze(o)); }
+// waktu source video (detik file asli) pada posisi output o
+function videoSourceFor(o){ return videoTimeFor(outToBase(o)); }
+// frame yang ditahan oleh freeze
+function freezeSourceTime(){ return videoTimeFor(repeatOutToBase(state.videoFreeze.at)); }
+// apakah posisi output o berada di dalam jendela freeze
+function freezeWindowAt(o){ const f=state.videoFreeze; return freezeActive() && o>=f.at && o<f.at+f.dur; }
 function cropOn(){ const c=state.videoCrop; return c.enabled && (c.left+c.right+c.top+c.bottom)>0.001; }
 function cropRect(){
   const v=$('video');
@@ -146,16 +175,142 @@ function cropRect(){
   const cw=Math.max(16, vw-l-r), ch=Math.max(16, vh-t-b);
   return { vw, vh, cx:Math.round(l), cy:Math.round(t), cw:Math.round(cw), ch:Math.round(ch) };
 }
+let cropEditMode=false; // true saat pengguna masuk mode "atur crop langsung di preview"
+function setCropEditMode(on){
+  cropEditMode=!!on && !!state.videoCrop.enabled;
+  const btn=$('cropEditToggle'); if(btn) btn.classList.toggle('on', cropEditMode);
+  applyCropPreview();
+}
 function applyCropPreview(){
-  const wrap=$('cropZoom'), info=$('cropInfo'), v=$('video');
-  if(!wrap) return;
+  const wrap=$('cropZoom'), info=$('cropInfo');
   const r=cropRect();
-  if(!cropOn()){ wrap.style.transform=''; }
-  else{
+  const showOverlay=cropEditMode && !!state.videoCrop.enabled;
+  const ov=$('cropOverlay'); if(ov) ov.classList.toggle('hidden', !showOverlay);
+  if(showOverlay){
+    // mode edit crop: tampilkan video utuh 1:1 (zoom dimatikan) + kotak interaktif
+    if(wrap) wrap.style.transform='none';
+    syncCropOverlay();
+  } else if(!cropOn()){
+    if(wrap) wrap.style.transform='';
+  } else {
     const sx=r.vw/r.cw, sy=r.vh/r.ch;
     wrap.style.transform='translate('+(-(state.videoCrop.left*r.vw)/r.cw*100)+'%, '+(-(state.videoCrop.top*r.vh)/r.ch*100)+'%) scale('+sx+', '+sy+')';
   }
   if(info) info.textContent='Area: '+r.cw+'×'+r.ch+' px ('+Math.round(r.cw/r.vw*100)+'% × '+Math.round(r.ch/r.vh*100)+'%)';
+}
+// sinkron posisi mask & kotak overlay crop
+function syncCropOverlay(){
+  const ov=$('cropOverlay'); if(!ov || ov.classList.contains('hidden')) return;
+  const c=state.videoCrop;
+  const L=c.left*100, T=c.top*100, W=(1-c.left-c.right)*100, H=(1-c.top-c.bottom)*100, R=c.right*100, B=c.bottom*100;
+  const box=$('cropBox');
+  if(box){ box.style.left=L+'%'; box.style.top=T+'%'; box.style.width=W+'%'; box.style.height=H+'%'; }
+  const set=(id,style)=>{ const el=$(id); if(el) Object.assign(el.style,style); };
+  set('coTop',{left:'0',top:'0',width:'100%',height:T+'%'});
+  set('coBottom',{left:'0',top:(T+H)+'%',width:'100%',height:B+'%'});
+  set('coLeft',{left:'0',top:T+'%',width:L+'%',height:H+'%'});
+  set('coRight',{left:(L+W)+'%',top:T+'%',width:R+'%',height:H+'%'});
+}
+
+
+/* ---------------- drag & drop: ruler (freeze/repeat) + crop overlay ---------------- */
+function syncCropSlidersUI(){
+  document.querySelectorAll('#cropSliders input[type=range]').forEach(inp=>{
+    const k=inp.dataset.key; if(!k) return;
+    inp.value=state.videoCrop[k];
+    const lab=inp.parentElement?inp.parentElement.querySelector('.ctrl-val'):null;
+    if(lab) lab.textContent=Math.round(state.videoCrop[k]*100)+'%';
+  });
+}
+function syncVideoEditInputs(){
+  const f=state.videoFreeze, r=state.videoRepeat;
+  const setV=(id,v)=>{ const el=$(id); if(el) el.value=Math.round(v*10)/10; };
+  setV('freezeAt', f.at); setV('freezeDur', f.dur);
+  setV('repeatStart', r.start); setV('repeatEnd', r.end);
+  const rc=$('repeatCount'); if(rc) rc.value=r.count;
+  const fe=$('freezeEnabled'); if(fe) fe.checked=!!f.enabled;
+  const re=$('repeatEnabled'); if(re) re.checked=!!r.enabled;
+}
+let tlQueued=false;
+function updateTimelineSoon(){
+  if(tlQueued) return; tlQueued=true;
+  requestAnimationFrame(()=>{ tlQueued=false; updateTimeline(); updateTotal(); });
+}
+function showVideoFrameFor(tOut){
+  const v=$('video'); if(!v || !state.videoURL) return;
+  const inF=freezeWindowAt(tOut);
+  const fb=$('freezeBadge'); if(fb) fb.classList.toggle('hidden', !inF);
+  const vt=inF ? freezeSourceTime() : Math.max(0, videoSourceFor(tOut));
+  try{ v.currentTime=vt; v.playbackRate=clampVideoRate(effectiveVideoSpeed()); }catch(e){}
+}
+// ---- ruler drag ----
+let rulerDrag=null;
+function rulerSecFromEvent(e){
+  const r=$('ruler').getBoundingClientRect();
+  return clamp(((e.clientX-r.left)/Math.max(1,r.width))*effDur(), 0, effDur());
+}
+function onRulerPointerDown(e){
+  const h=e.target.closest('[data-drag]'); if(!h) return;
+  e.preventDefault();
+  if(state.isPlaying) pausePlayback();
+  const t=rulerSecFromEvent(e);
+  const rp=state.videoRepeat, f=state.videoFreeze, mode=h.dataset.drag;
+  rulerDrag={ mode, grab: mode==='rep-start'?rp.start-t : mode==='rep-end'?rp.end-t : mode==='rep-move'?rp.start-t : mode==='frz-move'?f.at-t : 0 };
+  window.addEventListener('pointermove', onRulerPointerMove);
+  window.addEventListener('pointerup', onRulerPointerUp, {once:true});
+}
+function onRulerPointerMove(e){
+  if(!rulerDrag) return;
+  const t=rulerSecFromEvent(e);
+  const T=state.totalDuration||1, rp=state.videoRepeat, f=state.videoFreeze, m=rulerDrag.mode;
+  if(m==='rep-start'){ rp.start=clamp(t+rulerDrag.grab, 0, rp.end-0.2); }
+  else if(m==='rep-end'){ rp.end=clamp(t+rulerDrag.grab, rp.start+0.2, T); }
+  else if(m==='rep-move'){ const len=rp.end-rp.start; const ns=clamp(t+rulerDrag.grab, 0, Math.max(0,T-len)); rp.start=ns; rp.end=ns+len; }
+  else if(m==='frz-move'){ f.at=clamp(t+rulerDrag.grab, 0, Math.max(0, effDur()-f.dur)); }
+  else if(m==='frz-dur'){ f.dur=clamp(t-f.at, 0.5, 10); }
+  syncVideoEditInputs();
+  state.playhead=clamp(state.playhead,0,effDur());
+  updatePlayhead(); updateTime();
+  showVideoFrameFor(state.playhead);
+  updateTimelineSoon();
+}
+function onRulerPointerUp(){
+  rulerDrag=null;
+  window.removeEventListener('pointermove', onRulerPointerMove);
+  updateTimeline(); updateTotal();
+}
+// ---- crop overlay drag ----
+let cropDrag=null;
+function onCropPointerDown(e){
+  if(!cropEditMode) return;
+  const h=e.target.closest('[data-h]'); if(!h) return;
+  e.preventDefault();
+  const rect=$('cropOverlay').getBoundingClientRect();
+  cropDrag={ mode:h.dataset.h, x0:e.clientX, y0:e.clientY, fw:Math.max(1,rect.width), fh:Math.max(1,rect.height), c:{...state.videoCrop} };
+  window.addEventListener('pointermove', onCropPointerMove);
+  window.addEventListener('pointerup', onCropPointerUp, {once:true});
+}
+function onCropPointerMove(e){
+  if(!cropDrag) return;
+  const dx=(e.clientX-cropDrag.x0)/cropDrag.fw, dy=(e.clientY-cropDrag.y0)/cropDrag.fh;
+  const MIN=0.15, CAP=0.45, PAIR=0.9, m=cropDrag.mode;
+  const c={...cropDrag.c};
+  if(m==='move'){
+    const mx=clamp(dx, -c.left, c.right), my=clamp(dy, -c.top, c.bottom);
+    c.left+=mx; c.right-=mx; c.top+=my; c.bottom-=my;
+  } else {
+    if(m.includes('w')) c.left  = clamp(cropDrag.c.left  + dx, 0, Math.min(CAP, PAIR-c.right,  1-c.right -MIN));
+    if(m.includes('e')) c.right = clamp(cropDrag.c.right - dx, 0, Math.min(CAP, PAIR-c.left,   1-c.left  -MIN));
+    if(m.includes('n')) c.top   = clamp(cropDrag.c.top   + dy, 0, Math.min(CAP, PAIR-c.bottom, 1-c.bottom-MIN));
+    if(m.includes('s')) c.bottom= clamp(cropDrag.c.bottom- dy, 0, Math.min(CAP, PAIR-c.top,    1-c.top   -MIN));
+  }
+  Object.assign(state.videoCrop, c);
+  state.videoCrop.enabled=true; const ce=$('cropEnabled'); if(ce) ce.checked=true;
+  syncCropSlidersUI(); applyCropPreview();
+}
+function onCropPointerUp(){
+  cropDrag=null;
+  window.removeEventListener('pointermove', onCropPointerMove);
 }
 
 /* ---------------- duration / timeline ---------------- */
@@ -171,16 +326,7 @@ function computeDuration(){
 
 function scheduleClip(ctx, track, fromTime, toTime, dest, whenBase){
   // whenBase = waktu ctx yang bersesuaian dengan BASE time fromTime
-  const f=state.videoFreeze;
-  if(freezeActive()){
-    const at=clamp(f.atBase,0,state.totalDuration);
-    if(fromTime<at && toTime>at){
-      const a=scheduleClip(ctx,track,fromTime,at,dest,whenBase);
-      const b=scheduleClip(ctx,track,at,toTime,dest,whenBase+(at-fromTime)+f.dur);
-      return a.concat(b);
-    }
-    if(fromTime>=at) whenBase+=f.dur;
-  }
+  // (FREEZE hanya memengaruhi video — audio tidak dipotong/dijeda)
   return scheduleClipRaw(ctx, track, fromTime, toTime, dest, whenBase);
 }
 
@@ -462,10 +608,16 @@ function vfResetAll(){
   document.querySelectorAll('#cropSliders input[type=range]').forEach(inp=>{ inp.value=0; inp.dispatchEvent(new Event('input',{bubbles:true})); });
   state.videoCrop.enabled=false; const ce=$('cropEnabled'); if(ce) ce.checked=false;
   // reset freeze
-  Object.assign(state.videoFreeze, {enabled:false,atBase:0,dur:2});
+  Object.assign(state.videoFreeze, {enabled:false,at:0,dur:2});
+  Object.assign(state.videoRepeat, {enabled:false,start:0,end:3,count:2});
+  cropEditMode=false; const cet=$('cropEditToggle'); if(cet) cet.classList.remove('on');
   const fe=$('freezeEnabled'); if(fe) fe.checked=false;
   const fa=$('freezeAt'); if(fa) fa.value='0';
   const fd=$('freezeDur'); if(fd) fd.value='2';
+  const re=$('repeatEnabled'); if(re) re.checked=false;
+  const rs=$('repeatStart'); if(rs) rs.value='0';
+  const rd=$('repeatEnd'); if(rd) rd.value='3';
+  const rc=$('repeatCount'); if(rc) rc.value='2';
   // reset video speed
   state.videoSpeed=1; const vs=$('videoSpeed'); if(vs){ vs.value='1'; $('videoSpeedVal').textContent='1.00×'; }
   applyVfPreview(); applyCropPreview(); applyVideoSpeedToPreview(); updateVideoSpeedUI(); updateTimeline(); updateTotal();
@@ -485,20 +637,23 @@ async function play(){
   const { input, tail } = buildMaster(ctx);
   tail.connect(ctx.destination);
   let sources=[];
+  const fromB=Math.min(state.playhead, state.totalDuration);
   for(const t of activeTracks()){
-    const s=scheduleClip(ctx, t, state.playhead, state.totalDuration, input, ctx.currentTime);
+    const s=scheduleClip(ctx, t, fromB, state.totalDuration, input, ctx.currentTime);
     sources.push(...s);
   }
   state.scheduled.push({ master: input, sources });
-  state.startCtxTime=ctx.currentTime; state.startOffset=state.playhead; state.startOut=outPos(state.playhead); state.isPlaying=true;
+  state.startCtxTime=ctx.currentTime; state.startOffset=state.playhead; state.isPlaying=true;
   $('videoEndHint').classList.add('hidden');
   const orig=state.tracks.find(t=>t.type==='original');
+  const isStartFreeze = freezeWindowAt(state.playhead);
   if(state.videoURL){
     const v=$('video');
     v.muted=true;
     v.playbackRate = clampVideoRate(effectiveVideoSpeed());
-    try{ v.currentTime = videoTimeFor(state.playhead); }catch(e){}
-    v.play().catch(()=>{});
+    const vt = isStartFreeze ? Math.max(0,freezeSourceTime()) : Math.max(0, videoSourceFor(state.playhead));
+    try{ v.currentTime = vt; }catch(e){}
+    if(!isStartFreeze) v.play().catch(()=>{}); else v.pause();
   }
   updatePlayBtn(); tick();
 }
@@ -506,17 +661,24 @@ async function play(){
 function tick(){
   if(!state.isPlaying) return;
   const ctx=getCtx();
-  const nowOut=state.startOut + (ctx.currentTime - state.startCtxTime);
-  const now=outToBase(nowOut);
+  const nowOut=state.startOffset + (ctx.currentTime - state.startCtxTime);
+  const now=nowOut;
   state.playhead=now; updatePlayhead(); updateTime();
   // badge freeze
-  const inFreeze = freezeActive() && nowOut>=state.videoFreeze.atBase && nowOut<state.videoFreeze.atBase+state.videoFreeze.dur;
+  const inFreeze = freezeWindowAt(now);
   const fb=$('freezeBadge'); if(fb) fb.classList.toggle('hidden', !inFreeze);
-  // koreksi drift preview video
+  // koreksi preview video + tahan frame saat freeze
   const v=$('video');
-  if(v && state.videoURL && !v.paused){
-    const exp=videoTimeFor(now);
-    if(exp>=0 && Math.abs(v.currentTime-exp)>0.4){ try{ v.currentTime=exp; }catch(e){} }
+  if(v && state.videoURL){
+    if(inFreeze){
+      if(!v.paused) v.pause();
+      const hold=Math.max(0, freezeSourceTime());
+      if(Math.abs(v.currentTime-hold)>0.05){ try{ v.currentTime=hold; }catch(e){} }
+    } else {
+      if(v.paused) v.play().catch(()=>{});
+      const exp=Math.max(0, videoSourceFor(now));
+      if(exp>=0 && Math.abs(v.currentTime-exp)>0.4){ try{ v.currentTime=exp; }catch(e){} }
+    }
   }
   if(nowOut>=effDur()){ fullStop(true); return; }
   state.rafId=requestAnimationFrame(tick);
@@ -544,19 +706,24 @@ function fullStop(reset){
 }
 
 function seek(t){
-  t=clamp(t,0,state.totalDuration);
+  t=clamp(t,0,effDur());
   if(state.isPlaying){ pausePlayback(); state.playhead=t; play(); }
-  else { state.playhead=t; updatePlayhead(); updateTime(); $('videoEndHint').classList.add('hidden'); const fb=$('freezeBadge'); if(fb) fb.classList.add('hidden'); const v=$('video'); if(v&&state.videoURL){ try{ v.currentTime = videoTimeFor(t); v.playbackRate = clampVideoRate(effectiveVideoSpeed()); }catch(e){} } }
+  else {
+    state.playhead=t; updatePlayhead(); updateTime(); $('videoEndHint').classList.add('hidden');
+    const inF=freezeWindowAt(t);
+    const fb=$('freezeBadge'); if(fb) fb.classList.toggle('hidden', !inF);
+    const v=$('video'); if(v&&state.videoURL){ const vt=inF ? Math.max(0,freezeSourceTime()) : Math.max(0, videoSourceFor(t)); try{ v.currentTime = vt; v.playbackRate = clampVideoRate(effectiveVideoSpeed()); }catch(e){} }
+  }
 }
 
 /* ---------------- offline render + export ---------------- */
 async function renderOffline(){
   computeDuration();
-  const total=effDur(); const sr=state.sampleRate;
+  const total=state.totalDuration; const sr=state.sampleRate;
   const off=new OfflineAudioContext(2, Math.max(1,Math.ceil(sr*total)), sr);
   const { input, tail } = buildMaster(off);
   tail.connect(off.destination);
-  for(const t of activeTracks()) scheduleClip(off, t, 0, state.totalDuration, input, 0);
+  for(const t of activeTracks()) scheduleClip(off, t, 0, total, input, 0);
   return off.startRendering();
 }
 
@@ -729,13 +896,22 @@ async function exportMp4(){
     await ffmpeg.writeFile('in.mp4', await state.fetchFile(state.videoFile));
     await ffmpeg.writeFile('in.wav', await state.fetchFile(wav));
 
-    // ===== pipeline video: A) filter/retime → B) freeze-insert → C) overlay/mux =====
+    // ===== pipeline video: A) filter/retime → B1) repeat-insert → B2) freeze-insert → C) overlay/mux =====
     const vSpeed=effectiveVideoSpeed();
     const chain=buildVideoChain(vSpeed);
     const particleFx=hasParticleFx();
+    const rpNeeded=repeatActive();
     const frzNeeded=freezeActive();
+    const tailNeeded=rpNeeded||frzNeeded;
+    const shr = tailNeeded ? [] : ['-shortest']; // video lebih panjang dari audio: jangan potong
     const vEl=$('video');
     const W=(vEl&&vEl.videoWidth)?vEl.videoWidth:1280, H=(vEl&&vEl.videoHeight)?vEl.videoHeight:720;
+    const fps=30;
+    const origTr=state.tracks.find(t=>t.type==='original');
+    const origStart=origTr?origTr.start:0;
+    const rawDur=(vEl&&isFinite(vEl.duration))?vEl.duration:1e9;
+    // durasi di sumbu base setelah di-retime (PASS A): proc = waktu base, panjang ≈ rawDur/vSpeed
+    const procDur=(chain && Math.abs(vSpeed-1)>1e-6 && isFinite(rawDur)) ? rawDur/vSpeed : rawDur;
 
     // PASS A — kecepatan, crop, warna (tanpa freeze & partikel)
     let procName='in.mp4';
@@ -746,17 +922,38 @@ async function exportMp4(){
       procName='proc.mp4';
     }
 
-    // PASS B — freeze frame (sisipkan bingkai diam di titik freeze)
-    let frzName=procName;
+    // PASS B1 — repeat segmen: out = proc[0,B] + proc[A,B] × (N-1 tambahan) + proc[B,end]
+    let repName=procName;
+    if(rpNeeded){
+      const r=state.videoRepeat, N=r.count|0;
+      const A=clamp(r.start-origStart, 0, Math.max(0,procDur)), B=clamp(r.end-origStart, 0, Math.max(0,procDur));
+      if(B-A>0.05){
+        const segs=[], labels=[]; let idx=0;
+        const endB=procDur;
+        segs.push('[0:v]trim=start=0:end='+B.toFixed(3)+',setpts=PTS-STARTPTS,fps='+fps+'[p'+idx+']'); labels.push('[p'+idx+']'); idx++;
+        for(let k=1;k<N;k++){
+          segs.push('[0:v]trim=start='+A.toFixed(3)+':end='+B.toFixed(3)+',setpts=PTS-STARTPTS,fps='+fps+'[p'+idx+']');
+          labels.push('[p'+idx+']'); idx++;
+        }
+        if(B<endB-1/fps){
+          segs.push('[0:v]trim=start='+B.toFixed(3)+',setpts=PTS-STARTPTS,fps='+fps+'[p'+idx+']'); labels.push('[p'+idx+']'); idx++;
+        }
+        const fc=segs.join(';')+';'+labels.join('')+'concat=n='+idx+':v=1:a=0[rv]';
+        log('Mengulang segmen video '+(B-A).toFixed(1)+'s sebanyak '+N+'× total…');
+        progressStage('Mengulang segmen video…', false);
+        await ffmpeg.exec(['-i',procName,'-filter_complex',fc,'-map','[rv]','-c:v','libx264','-preset','veryfast','-crf','23','-an','rep.mp4']);
+        repName='rep.mp4';
+      }
+    }
+    const repDur=procDur + (repName==='rep.mp4' ? repeatExtra() : 0);
+
+    // PASS B2 — freeze frame (sisipkan bingkai diam di titik freeze, sumbu pasca-repeat)
+    let frzName=repName;
     if(frzNeeded){
       const f=state.videoFreeze;
-      const orig=state.tracks.find(t=>t.type==='original');
-      const fps=30, N=Math.max(1,Math.round(f.dur*fps));
-      const baseDur=(vEl&&isFinite(vEl.duration))?vEl.duration:1e9;
-      // waktu di file hasil PASS A (setelah setpts): isi video di-retime, durasi = dur/vSpeed
-      const procDur=(Math.abs(vSpeed-1)>1e-6 && isFinite(baseDur)) ? baseDur/vSpeed : baseDur;
-      const vt=clamp(f.atBase-(orig?orig.start:0), 0, Math.max(0, procDur-1/fps));
-      const vElDur=procDur;
+      const N=Math.max(1,Math.round(f.dur*fps));
+      const vt=clamp(f.at, 0, Math.max(0, repDur-1/fps));
+      const vElDur=repDur;
       const segs=[], labels=[];
       if(vt>0.05){ segs.push('[0:v]trim=start=0:end='+vt.toFixed(3)+',setpts=PTS-STARTPTS,fps='+fps+'[v0]'); labels.push('[v0]'); }
       segs.push('[0:v]trim=start='+vt.toFixed(3)+':end='+(vt+1/fps).toFixed(3)+',setpts=PTS-STARTPTS,fps='+fps+',loop=loop='+(Math.max(1,N-1))+':size=1:start=0[v1]'); labels.push('[v1]');
@@ -766,12 +963,12 @@ async function exportMp4(){
       else { fc=segs.join(';')+';'+labels.join('')+'concat=n='+segs.length+':v=1:a=0[vf]'; }
       log('Menyisipkan freeze frame ('+f.dur.toFixed(1)+'s di '+vt.toFixed(2)+'s video)...');
       progressStage('Menyisipkan freeze frame…', false);
-      await ffmpeg.exec(['-i',procName,'-filter_complex',fc,'-map','[vf]','-c:v','libx264','-preset','veryfast','-crf','23','-an','frz.mp4']);
+      await ffmpeg.exec(['-i',repName,'-filter_complex',fc,'-map','[vf]','-c:v','libx264','-preset','veryfast','-crf','23','-an','frz.mp4']);
       frzName='frz.mp4';
     }
 
     // PASS C — partikel overlay & mux audio
-    const anyProc = chain || frzNeeded;
+    const anyProc = chain || rpNeeded || frzNeeded;
     if(particleFx){
       const total=effDur()||1;
       const dur=Math.min(Math.max(total,0.5), 120);
@@ -786,38 +983,38 @@ async function exportMp4(){
       const fc='[0:v]format=rgba,scale='+W+':'+H+'[ov];[1:v]setsar=1[gv];[gv][ov]overlay=0:0[vout]';
       log('Menggabungkan video + efek…');
       progressStage('Menggabungkan video + efek (re-encode)…', false);
-      await ffmpeg.exec(['-framerate','10','-loop','1','-i','ov_%04d.png','-i',frzName,'-i','in.wav','-filter_complex',fc,'-map','[vout]','-map','2:a','-c:v','libx264','-preset','veryfast','-crf','23','-c:a','aac','-shortest','out4.mp4']);
+      await ffmpeg.exec(['-framerate','10','-loop','1','-i','ov_%04d.png','-i',frzName,'-i','in.wav','-filter_complex',fc,'-map','[vout]','-map','2:a','-c:v','libx264','-preset','veryfast','-crf','23','-c:a','aac',...shr,'out4.mp4']);
       progressStage('Membaca hasil video…', true);
       const data=await ffmpeg.readFile('out4.mp4');
       download(new Blob([u8ToArrayBuffer(data)],{type:'video/mp4'}),'hasil-edit.mp4');
-      log('MP4 diekspor ✓ (dengan efek video'+(frzNeeded?' + freeze':'')+')','ok');
+      log('MP4 diekspor ✓ (dengan efek video'+(rpNeeded?' + repeat':'')+(frzNeeded?' + freeze':'')+')','ok');
     } else if(anyProc){
       log('Menggabungkan audio diedit ke video…');
       progressStage('Menggabungkan audio ke video…', true);
       try{
-        await ffmpeg.exec(['-i',frzName,'-i','in.wav','-c:v','copy','-c:a','aac','-map','0:v:0','-map','1:a:0','-shortest','out.mp4']);
+        await ffmpeg.exec(['-i',frzName,'-i','in.wav','-c:v','copy','-c:a','aac','-map','0:v:0','-map','1:a:0',...shr,'out.mp4']);
         const data=await ffmpeg.readFile('out.mp4');
         download(new Blob([u8ToArrayBuffer(data)],{type:'video/mp4'}),'hasil-edit.mp4');
       }catch(copyErr){
         try{ await ffmpeg.deleteFile('out.mp4'); }catch(_){}
         progressStage('Re-encode video ke H.264…', false);
-        await ffmpeg.exec(['-i',frzName,'-i','in.wav','-c:v','libx264','-preset','veryfast','-crf','23','-c:a','aac','-map','0:v:0','-map','1:a:0','-shortest','out2.mp4']);
+        await ffmpeg.exec(['-i',frzName,'-i','in.wav','-c:v','libx264','-preset','veryfast','-crf','23','-c:a','aac','-map','0:v:0','-map','1:a:0',...shr,'out2.mp4']);
         const data=await ffmpeg.readFile('out2.mp4');
         download(new Blob([u8ToArrayBuffer(data)],{type:'video/mp4'}),'hasil-edit.mp4');
       }
-      log('MP4 diekspor ✓'+(frzNeeded?' (freeze '+state.videoFreeze.dur.toFixed(1)+'s)':'')+(chain?' (video diedit)':''),'ok');
+      log('MP4 diekspor ✓'+(frzNeeded?' (freeze '+state.videoFreeze.dur.toFixed(1)+'s)':'')+(rpNeeded?' (repeat ×'+state.videoRepeat.count+')':'')+(chain?' (video diedit)':''),'ok');
     } else {
       log('Menggabungkan audio ke video (MP4)...');
       progressStage('Menggabungkan audio ke video…', true);
       try{
-        await ffmpeg.exec(['-i',frzName,'-i','in.wav','-c:v','copy','-c:a','aac','-map','0:v:0','-map','1:a:0','-shortest','out.mp4']);
+        await ffmpeg.exec(['-i',frzName,'-i','in.wav','-c:v','copy','-c:a','aac','-map','0:v:0','-map','1:a:0',...shr,'out.mp4']);
         const data=await ffmpeg.readFile('out.mp4');
         download(new Blob([u8ToArrayBuffer(data)],{type:'video/mp4'}),'hasil-edit.mp4');
       }catch(copyErr){
         log('Video stream tidak bisa di-copy ('+(copyErr&&copyErr.message||copyErr)+'), mencoba re-encode H.264...');
         try{ await ffmpeg.deleteFile('out.mp4'); }catch(_){}
         progressStage('Re-encode video ke H.264…', false);
-        await ffmpeg.exec(['-i',frzName,'-i','in.wav','-c:v','libx264','-preset','veryfast','-crf','23','-c:a','aac','-map','0:v:0','-map','1:a:0','-shortest','out2.mp4']);
+        await ffmpeg.exec(['-i',frzName,'-i','in.wav','-c:v','libx264','-preset','veryfast','-crf','23','-c:a','aac','-map','0:v:0','-map','1:a:0',...shr,'out2.mp4']);
         const data=await ffmpeg.readFile('out2.mp4');
         download(new Blob([u8ToArrayBuffer(data)],{type:'video/mp4'}),'hasil-edit.mp4');
       }
@@ -982,7 +1179,7 @@ function splitTrackAt(track, at){
 /* ---------------- timeline render ---------------- */
 function updateTimeline(){
   computeDuration();
-  const total=state.totalDuration||1;
+  const total=effDur()||1;
   const inner=$('timelineInner');
   // remove old bars
   inner.querySelectorAll('.bar').forEach(b=>b.remove());
@@ -1009,16 +1206,33 @@ function renderRuler(total){
     const tick=document.createElement('div'); tick.className='tick'; tick.style.left=(t/total*100)+'%'; tick.textContent=fmt(t);
     r.appendChild(tick);
   }
+  // repeat: area segmen (salinan pertama) + perluasan hasil repeat
+  if(repeatActive()){
+    const r=state.videoRepeat, L=r.end-r.start, N=r.count;
+    const ext=document.createElement('div'); ext.className='repeat-ext';
+    ext.style.left=(r.end/total*100)+'%'; ext.style.width=((N-1)*L/total*100)+'%';
+    ext.title='Salinan repeat ('+N+'× total)';
+    r.appendChild(ext);
+    const m=document.createElement('div'); m.className='repeat-mark';
+    m.style.left=(r.start/total*100)+'%'; m.style.width=Math.max(2,(L/total*100))+'%';
+    m.dataset.drag='rep-move';
+    m.title='Repeat '+N+'× — geser area untuk pindah, pegang tepi kanan/kiri untuk ubah batas';
+    m.innerHTML='<span class="rm-grip rm-left" data-drag="rep-start"></span><span class="rm-txt">🔁×'+N+'</span><span class="rm-grip rm-right" data-drag="rep-end"></span>';
+    r.appendChild(m);
+  }
+  // freeze: rentang frame yang ditahan
   if(freezeActive()){
-    const m=document.createElement('div'); m.className='freeze-mark';
-    m.style.left=(clamp(state.videoFreeze.atBase,0,total)/total*100)+'%';
-    m.textContent='❄️'; m.title='Freeze di '+fmt(state.videoFreeze.atBase)+' selama '+state.videoFreeze.dur.toFixed(1)+'s';
+    const f=state.videoFreeze;
+    const m=document.createElement('div'); m.className='freeze-range'; m.dataset.drag='frz-move';
+    m.style.left=(f.at/total*100)+'%'; m.style.width=(f.dur/total*100)+'%';
+    m.title='Freeze di '+fmt(f.at)+' selama '+f.dur.toFixed(1)+'s — geser untuk pindah, pegang tepi kanan untuk durasi';
+    m.innerHTML='<span class="frz-txt">❄️</span><span class="frz-end" data-drag="frz-dur"></span>';
     r.appendChild(m);
   }
 }
 
 function updatePlayhead(){
-  const ph=$('playhead'); const total=state.totalDuration||1;
+  const ph=$('playhead'); const total=effDur()||1;
   ph.style.display='block';
   ph.style.left=(state.playhead/total*100)+'%';
 }
@@ -1144,13 +1358,46 @@ function init(){
     for(const {inp,val} of cropRefs){ const v=state.videoCrop[inp.dataset.key]; inp.value=v; val.textContent=Math.round(v*100)+'%'; }
     applyCropPreview();
   }
-  $('cropEnabled').addEventListener('change', e=>{ state.videoCrop.enabled=e.target.checked; applyCropPreview(); });
+  $('cropEnabled').addEventListener('change', e=>{
+    state.videoCrop.enabled=e.target.checked;
+    if(!e.target.checked){ setCropEditMode(false); } else { applyCropPreview(); }
+  });
+  $('cropEditToggle').addEventListener('click', ()=>{
+    if(!state.videoCrop.enabled){ state.videoCrop.enabled=true; $('cropEnabled').checked=true; }
+    setCropEditMode(!cropEditMode);
+  });
+  $('cropOverlay').addEventListener('pointerdown', onCropPointerDown);
 
   // === Freeze Frame ===
-  $('freezeEnabled').addEventListener('change', e=>{ state.videoFreeze.enabled=e.target.checked; if(e.target.checked && state.videoFreeze.atBase===0){ state.videoFreeze.atBase=state.playhead; $('freezeAt').value=state.playhead.toFixed(1); } updateTimeline(); updateTotal(); });
-  $('freezeAt').addEventListener('input', e=>{ state.videoFreeze.atBase=clamp(parseFloat(e.target.value)||0,0,state.totalDuration); updateTimeline(); updateTotal(); });
-  $('freezeAtPlayhead').onclick=()=>{ state.videoFreeze.atBase=state.playhead; $('freezeAt').value=state.playhead.toFixed(1); updateTimeline(); updateTotal(); };
+  $('freezeEnabled').addEventListener('change', e=>{ state.videoFreeze.enabled=e.target.checked; if(e.target.checked && state.videoFreeze.at===0){ state.videoFreeze.at=clamp(state.playhead,0,effDur()); $('freezeAt').value=state.videoFreeze.at.toFixed(1); } updateTimeline(); updateTotal(); });
+  $('freezeAt').addEventListener('input', e=>{ state.videoFreeze.at=clamp(parseFloat(e.target.value)||0,0,Math.max(0,effDur()-state.videoFreeze.dur)); updateTimeline(); updateTotal(); });
+  $('freezeAtPlayhead').onclick=()=>{ state.videoFreeze.at=clamp(state.playhead,0,Math.max(0,effDur()-state.videoFreeze.dur)); $('freezeAt').value=state.videoFreeze.at.toFixed(1); updateTimeline(); updateTotal(); };
   $('freezeDur').addEventListener('input', e=>{ state.videoFreeze.dur=clamp(parseFloat(e.target.value)||2,0.5,10); updateTimeline(); updateTotal(); });
+  // ---- repeat segmen ----
+  $('repeatEnabled').addEventListener('change', e=>{
+    state.videoRepeat.enabled=e.target.checked;
+    const T=state.totalDuration||1, r=state.videoRepeat;
+    if(e.target.checked && !(r.end-r.start>0.05)){ r.start=0; r.end=Math.min(3,T); }
+    $('repeatStart').value=r.start.toFixed(1); $('repeatEnd').value=r.end.toFixed(1);
+    updateTimeline(); updateTotal();
+  });
+  $('repeatStart').addEventListener('input', e=>{
+    const T=state.totalDuration||1, r=state.videoRepeat;
+    r.start=clamp(parseFloat(e.target.value)||0, 0, Math.max(0, r.end-0.2));
+    r.start=Math.min(r.start, T);
+    updateTimeline(); updateTotal();
+  });
+  $('repeatEnd').addEventListener('input', e=>{
+    const T=state.totalDuration||1, r=state.videoRepeat;
+    r.end=clamp(parseFloat(e.target.value)||0, r.start+0.2, Math.max(r.start+0.2, T));
+    updateTimeline(); updateTotal();
+  });
+  $('repeatCount').addEventListener('input', e=>{
+    state.videoRepeat.count=clamp(Math.round(parseFloat(e.target.value)||2), 2, 6);
+    updateTimeline(); updateTotal();
+  });
+  // ---- drag & drop di ruler ----
+  $('ruler').addEventListener('pointerdown', onRulerPointerDown);
 
   $('videoFxReset').onclick=vfResetAll;
   applyVfPreview();
@@ -1196,7 +1443,7 @@ function init(){
   $('timeline').addEventListener('click', e=>{
     const rect=e.currentTarget.getBoundingClientRect();
     const ratio=clamp((e.clientX-rect.left)/rect.width,0,1);
-    seek(ratio*state.totalDuration);
+    seek(ratio*effDur());
   });
 
   // exports
