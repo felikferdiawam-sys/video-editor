@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>VidEdit Web v1.2 — Editor Video seperti CapCut</title>
+<title>VidEdit Web v1.6 — Editor Video seperti CapCut</title>
 <style>
   :root{
     --bg0:#0b0b0f; --bg1:#141419; --bg2:#1b1b22; --bg3:#23232c;
@@ -148,7 +148,7 @@
   .stage-toolbar .spacer{flex:1}
   .stage-toolbar input[type=color]{width:30px;height:24px;border:1px solid var(--border);border-radius:6px;background:var(--bg2);padding:2px;cursor:pointer}
   .preview-wrap{flex:1;position:relative;display:grid;place-items:center;padding:18px;min-height:0}
-  canvas#cv{max-width:100%;max-height:100%;width:100%;height:100%;object-fit:contain;border-radius:4px;box-shadow:0 18px 60px rgba(0,0,0,.65);background:#000}
+  canvas#cv{max-width:100%;max-height:100%;width:auto;height:auto;display:block;border-radius:6px;box-shadow:0 18px 60px rgba(0,0,0,.65);background:#000}
   .empty-state{
     position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;text-align:center;
   }
@@ -156,32 +156,12 @@
   .empty-state .box .ic{font-size:44px;margin-bottom:8px;filter:grayscale(.4);opacity:.8}
   .empty-state .box b{color:#cfcfd8;font-size:14px}
   .empty-state .box p{font-size:11.5px;margin-top:4px}
-  .player-controls{
-    display:flex;align-items:center;gap:8px;padding:8px 14px;border-top:1px solid var(--border);
-    background:var(--bg1);flex-wrap:wrap;
-  }
-  .seek-row{padding:9px 14px 0;background:var(--bg1)}
-  .transport-bar{display:flex;gap:10px;justify-content:center;align-items:center;padding:12px 14px;background:linear-gradient(180deg,#1e1e28,#14141b);border-top:2px solid var(--accent);box-shadow:0 -6px 18px rgba(0,213,184,.14);flex-wrap:wrap;position:relative;z-index:5}
-  .tbtn{min-width:104px;min-height:48px;padding:10px 18px;border-radius:10px;background:var(--bg3);border:1px solid var(--border);font-size:13.5px;font-weight:800;letter-spacing:.3px;color:var(--text)}
-  .tbtn:hover{border-color:#4a4a5c}
-  .tbtn-play{background:var(--accent);border-color:var(--accent);color:#04231d;font-size:15px;min-width:136px}
-  .tbtn-play:hover{background:#2ee6cb}
-  .tbtn-stop{background:var(--danger);border-color:var(--danger);color:#fff;min-width:118px}
-  .tbtn-stop:hover{background:#e8234c}
-  .seek-row input{width:100%}
-  .btn-stop{background:#3a1420;border-color:#7a2233;color:#ff8ba0}
-  .btn-stop:hover{background:#4a1a29}
   .ctl-btn{
     width:38px;height:38px;border-radius:8px;display:grid;place-items:center;font-size:13px;background:var(--bg2);border:1px solid var(--border);flex:none;
   }
   .ctl-btn:hover{border-color:#3f3f50}
-  .ctl-play{
-    width:42px;height:42px;border-radius:50%;background:var(--text);color:#111;font-size:15px;border:none;
-  }
-  .ctl-play:hover{background:#fff}
   .time-display{font-variant-numeric:tabular-nums;color:var(--muted);font-size:12px;min-width:118px}
   .time-display b{color:var(--text)}
-  .player-controls .spacer{flex:1}
   .vol-wrap{display:flex;align-items:center;gap:7px;color:var(--muted)}
   input[type=range]{-webkit-appearance:none;appearance:none;height:4px;border-radius:3px;background:#33333f;outline:none;cursor:pointer}
   input[type=range]::-webkit-slider-thumb{
@@ -275,8 +255,11 @@
   .playhead{position:absolute;top:0;bottom:0;left:0;width:0;z-index:6;pointer-events:none}
   .playhead::before{content:"";position:absolute;top:0;bottom:0;left:-0.75px;width:1.5px;background:var(--danger)}
   .playhead::after{
-    content:"";position:absolute;top:0;left:-6px;border:6px solid transparent;border-top:8px solid var(--danger);
+    content:"";position:absolute;top:0;left:-7px;border:7px solid transparent;border-top:9px solid var(--danger);
   }
+  /* Pegangan garis merah: bisa diseret untuk menggeser posisi waktu */
+  .playhead .ph-handle{position:absolute;top:0;bottom:0;left:-9px;width:18px;pointer-events:auto;cursor:ew-resize;touch-action:none}
+  .playhead:hover .ph-handle{background:rgba(254,44,85,.16)}
 
   /* ---------- MODAL & TOAST ---------- */
   .modal-overlay{
@@ -337,7 +320,7 @@
 <header class="topbar">
   <div class="logo">
     <div class="logo-badge">▶</div>
-    <div>VidEdit Web<span class="version-tag" id="appVersion">v1.2</span><small>EDITOR VIDEO • ALA CAPCUT</small></div>
+    <div>VidEdit Web<span class="version-tag" id="appVersion">v1.6</span><small>EDITOR VIDEO • ALA CAPCUT</small></div>
   </div>
   <input id="projectName" type="text" value="Proyek Tanpa Judul" title="Nama proyek">
   <div class="spacer"></div>
@@ -388,7 +371,8 @@
         • <kbd>Ctrl</kbd>+<kbd>Z</kbd> urungkan<br>
         • Seret ujung klip di timeline untuk trim<br>
         • Seret klip hasil <kbd>Potong</kbd> / <kbd>Duplikat</kbd> / <kbd>Freeze</kbd> ke <b>bawah</b> → masuk track <b>Video Bawah</b> (lapisan PiP di atas video); seret balik ke atas untuk jadi Video Utama lagi<br>
-        • Seret video ke kiri-kanan di Video Utama untuk mengubah urutannya
+        • Seret video ke kiri-kanan di Video Utama untuk mengubah urutannya<br>
+        • Seret <b style="color:#ff8ba0">garis merah playhead</b> untuk menggeser posisi waktu dengan cepat
       </div>
     </section>
 
@@ -460,27 +444,6 @@
           <p>Upload video dari panel Media, atau klik “Coba Video Contoh”.</p>
         </div>
       </div>
-    </div>
-    <div class="transport-bar" title="Kontrol putar hasil edit">
-      <button class="tbtn" id="btnStartBig" title="Kembali ke awal video">⏮ Awal</button>
-      <button class="tbtn tbtn-play" id="btnPlayHuge" title="Putar / Jeda hasil edit (Space)">▶ PUTAR</button>
-      <button class="tbtn" id="btnPauseHuge" title="Jeda tepat di posisi ini — Putar akan melanjutkan dari detik yang sama">⏸ JEDA</button>
-      <button class="tbtn tbtn-stop" id="btnStopHuge" title="Berhenti dan kembali ke awal">⏹ STOP</button>
-      <button class="tbtn" id="btnEndBig" title="Loncat ke akhir video">Akhir ⏭</button>
-    </div>
-    <div class="seek-row" title="Geser untuk melompat ke posisi tertentu">
-      <input type="range" id="seekBar" min="0" max="1000" step="1" value="0">
-    </div>
-    <div class="player-controls">
-      <button class="ctl-btn" id="btnStart" title="Ke awal">⏮</button>
-      <button class="ctl-btn ctl-play" id="btnPlay" title="Putar / Jeda (Space)">▶</button>
-      <button class="ctl-btn" id="btnEnd" title="Ke akhir">⏭</button>
-      <button class="btn btn-accent" id="btnPlayBig" title="Putar / Jeda pratinjau (Space)">▶ Putar</button>
-      <button class="btn btn-stop" id="btnStopBig" title="Berhenti dan kembali ke awal video">⏹ Stop</button>
-      <span class="time-display"><b id="curTime">0:00.0</b> / <span id="totTime">0:00.0</span></span>
-      <div class="spacer"></div>
-      <label class="check-row" title="Ulangi video terus-menerus"><input type="checkbox" id="loopToggle"> Ulangi</label>
-      <div class="vol-wrap">🔊 <input type="range" id="masterVol" min="0" max="100" value="90" style="width:90px"></div>
     </div>
   </main>
 
@@ -692,6 +655,9 @@
       <span style="width:8px"></span>
       <button class="tl-tool" id="btnAddTextQuick">T+ Teks Cepat</button>
       <div class="spacer"></div>
+      <span class="time-display"><b id="curTime">0:00.0</b> / <span id="totTime">0:00.0</span></span>
+      <label class="check-row" title="Ulangi video terus-menerus"><input type="checkbox" id="loopToggle"> Ulangi</label>
+      <div class="vol-wrap">🔊 <input type="range" id="masterVol" min="0" max="100" value="90" style="width:82px"></div>
       <span id="tlInfo" style="color:var(--muted);font-size:11.5px"></span>
       <div class="zoom-wrap">🔍 <input type="range" id="timelineZoom" min="12" max="80" value="34" style="width:110px"></div>
     </div>
@@ -714,7 +680,7 @@
           <div class="tl-track t-sticker" id="trackSticker"></div>
           <div class="tl-track t-sfx" id="trackSfx"></div>
           <div class="tl-track t-audio" id="trackAudio"></div>
-          <div class="playhead" id="playhead"></div>
+          <div class="playhead" id="playhead"><span class="ph-handle" title="Seret garis merah untuk menggeser posisi waktu"></span></div>
         </div>
       </div>
     </div>
@@ -748,8 +714,8 @@
 let __lastErrToast = 0;
 /* === VERSI APLIKASI ===
    Label versi tampil di samping judul. Setiap ada perubahan rilis,
-   naikkan angka terakhir saja di sini: "1.2" -> "1.3" -> "1.4" ... */
-const APP_VERSION = "1.2";
+   naikkan angka terakhir saja di sini: "1.6" -> "1.7" -> "1.8" ... */
+const APP_VERSION = "1.6";
 window.addEventListener("error", function(){
   const now = Date.now();
   if(now - __lastErrToast > 4000){ __lastErrToast = now; try{ toast("Ada gangguan kecil, tapi aplikasi tetap berjalan. Coba ulangi aksi terakhir."); }catch(e){} }
@@ -1468,25 +1434,32 @@ function onClipPointerDown(e,c,el){
   window.addEventListener("pointermove",moveDrag);
   window.addEventListener("pointerup",upDrag);
 }
-// ruler: scrub playhead
+// Scrub playhead: seret ruler ATAU garis merah playhead itu sendiri
 (function(){
-  const ruler=$("ruler"); let scrubbing=false;
   function seekFromEvent(e){
     const rect=$("tlContent").getBoundingClientRect();
     currentTime=clamp((e.clientX-rect.left)/pps,0,totalDuration());
   }
-  ruler.addEventListener("pointerdown",e=>{ scrubbing=true; seekFromEvent(e); });
-  window.addEventListener("pointermove",e=>{ if(scrubbing) seekFromEvent(e); });
-  window.addEventListener("pointerup",()=>{ scrubbing=false; });
+  function startScrub(e){
+    seekScrubbing=true;
+    seekFromEvent(e);
+  }
+  const ruler=$("ruler");
+  if(ruler) ruler.addEventListener("pointerdown",startScrub);
+  const ph=$("playhead");
+  if(ph){
+    const handle=ph.querySelector(".ph-handle")||ph;
+    handle.addEventListener("pointerdown",e=>{ e.preventDefault(); e.stopPropagation(); startScrub(e); });
+  }
+  window.addEventListener("pointermove",e=>{ if(seekScrubbing) seekFromEvent(e); });
+  window.addEventListener("pointerup",()=>{ seekScrubbing=false; });
 })();
 
 function updatePlayhead(){
   $("playhead").style.transform=`translateX(${currentTime*pps}px)`;
-  $("curTime").textContent=fmt(currentTime);
-  const total=totalDuration();
-  $("totTime").textContent=fmt(total);
-  const sb=$("seekBar");
-  if(sb && !seekScrubbing) sb.value = total>0? Math.round(currentTime/total*1000) : 0;
+  const ct=$("curTime"), tt=$("totTime");
+  if(ct) ct.textContent=fmt(currentTime);
+  if(tt) tt.textContent=fmt(totalDuration());
 }
 
 /* ---------------- Pilihan klip & panel properti ---------------- */
@@ -1783,18 +1756,40 @@ function syncMedia(){
           if("preservesPitch" in el) el.preservesPitch = !(c.pitch && c.pitch!==1);
           else if("mozPreservesPitch" in el) el.mozPreservesPitch = !(c.pitch && c.pitch!==1);
         }catch(e){}
-        if(!el.seeking && (el.ended || Math.abs(el.currentTime-local)>0.4)){ try{ el.currentTime=local; }catch(e){} }
-        if(playing && el.paused){ const pr=el.play(); if(pr && pr.catch) pr.catch(()=>{}); }
-      } else {
-        if(!el.paused){ try{ el.pause(); }catch(e){} }
-        // saat scrubbing/jeda, posisikan video aktif agar frame tepat
-        if(!playing && !el.seeking && (c.kind==="main"||c.kind==="overlayVideo") && el.tagName==="VIDEO" && Math.abs(el.currentTime-local)>0.15){
-          try{ el.currentTime=local; }catch(e){}
+        if(playing){
+          el._pauseSeekTarget=undefined;
+          if(!el.seeking && (el.ended || Math.abs(el.currentTime-local)>0.4)){ try{ el.currentTime=local; }catch(e){} }
+          if(el.paused){ const pr=el.play(); if(pr && pr.catch) pr.catch(()=>{}); }
+        } else {
+          // JEDA: hentikan elemennya segera, lalu posisikan SEKALI ke frame jeda.
+          // (Dulu elemen aktif tidak pernah di-pause: ia jalan terus lalu ditarik
+          //  balik tiap >0,4 detik — momen yang sama terulang terus-menerus.)
+          if(!el.paused){ try{ el.pause(); }catch(e){} }
+          if(el.tagName==="VIDEO" && !el.seeking && Math.abs(el.currentTime-local)>0.12 && el._pauseSeekTarget!==local){
+            el._pauseSeekTarget=local;
+            try{ el.currentTime=local; }catch(e){}
+          }
         }
+      } else {
+        el._pauseSeekTarget=undefined;
+        if(!el.paused){ try{ el.pause(); }catch(e){} }
       }
     }catch(e){ /* satu elemen bermasalah tidak boleh menghentikan elemen lain */ }
   }
 }
+// Ukuran pratinjau mengikuti area pratinjau (proporsional dengan rasio video, di tengah, tidak penuh)
+function fitPreview(){
+  const wrap=$("previewWrap"); if(!wrap) return;
+  const availW=Math.max(160, wrap.clientWidth-36);
+  const availH=Math.max(120, wrap.clientHeight-36);
+  const ratio=cv.width/cv.height;
+  let w=availW, h=w/ratio;
+  if(h>availH){ h=availH; w=h*ratio; }
+  cv.style.width=w+"px"; cv.style.height=h+"px";
+}
+window.addEventListener("resize",fitPreview);
+window.addEventListener("load",fitPreview);
+document.addEventListener("fullscreenchange",()=>setTimeout(fitPreview,60));
 function drawImageContain(mediaEl, mw, mh){
   const W=cv.width,H=cv.height;
   const base=Math.min(W/mw,H/mh);
@@ -1919,20 +1914,37 @@ function drawFrame(){
     ctx.restore();
   }
 }
+/* ============================================================
+   STRUKTUR KONTROL PUTAR (lengkap, satu pintu)
+   - Status tunggal: variabel `playing` + `currentTime`
+   - Semua pemicu lewat: togglePlay() / setPlaying() / stopPlayback()
+   - Space: keydown anti-repeat -> togglePlay(); keyup: cegah aktivasi tombol;
+     klik mouse pada tombol tidak mengambil fokus (mousedown dicegah)
+   - syncMedia(): saat jeda, elemen aktif ikut di-pause dan hanya di-seek
+     SEKALI ke frame jeda (target diingat di el._pauseSeekTarget)
+   ============================================================ */
 function setPlaying(p){
   playing=p;
-  $("btnPlay").textContent = playing? "❚❚":"▶";
-  const big=$("btnPlayBig");
-  if(big) big.textContent = playing? "❚❚ Jeda":"▶ Putar";
-  const huge=$("btnPlayHuge");
-  if(huge) huge.textContent = playing? "❚❚ JEDA":"▶ PUTAR";
   const tl=$("btnPlayTl");
   if(tl) tl.textContent = playing? "❚❚ Jeda":"▶ Putar";
   if(playing && currentTime>=totalDuration()-0.01) currentTime=0;
+  if(!playing){
+    // Jeda harus langsung menghentikan SEMUA media agar frame benar-benar diam di tempat
+    for(const c of clips){ if(c.el){ try{ c.el.pause(); }catch(e){} } }
+  }
 }
 function stopPlayback(){
   setPlaying(false);
   currentTime=0;
+}
+/* Toggle play/pause dengan debounce 300ms: satu tekanan hanya memicu satu kali,
+   walau browser mengirim event ganda (keydown + aktivasi tombol + klik) */
+let __lastToggleTs=0;
+function togglePlay(){
+  const now=(window.performance && performance.now)? performance.now() : Date.now();
+  if(now-__lastToggleTs<300) return;
+  __lastToggleTs=now;
+  setPlaying(!playing);
 }
 function loop(ts){
   requestAnimationFrame(loop);
@@ -1957,8 +1969,8 @@ function loop(ts){
     syncMedia();
     drawFrame();
     updatePlayhead();
-    // timeline mengikuti playhead saat diputar
-    if(playing){
+    // timeline mengikuti playhead saat diputar (jangan dilawan saat playhead sedang diseret manual)
+    if(playing && !seekScrubbing){
       const sc=$("tlScroll"), x=currentTime*pps;
       if(sc && (x>sc.scrollLeft+sc.clientWidth-60 || x<sc.scrollLeft)) sc.scrollLeft=Math.max(0,x-80);
     }
@@ -1969,29 +1981,10 @@ function loop(ts){
 }
 
 /* ---------------- Kontrol pemain ---------------- */
-$("btnPlay").onclick=()=>setPlaying(!playing);
-cv.addEventListener("click",()=>setPlaying(!playing));
-$("btnPlayBig").onclick=()=>setPlaying(!playing);
-$("btnStopBig").onclick=stopPlayback;
-$("btnPlayHuge").onclick=()=>setPlaying(!playing);
-$("btnPauseHuge").onclick=()=>setPlaying(false);
-$("btnPlayTl").onclick=()=>setPlaying(!playing);
+cv.addEventListener("click",togglePlay);
+$("btnPlayTl").onclick=togglePlay;
 $("btnPauseTl").onclick=()=>setPlaying(false);
 $("btnStopTl").onclick=stopPlayback;
-$("btnStopHuge").onclick=stopPlayback;
-$("btnStartBig").onclick=()=>{ currentTime=0; };
-$("btnEndBig").onclick=()=>{ currentTime=totalDuration(); };
-const seekBarEl=$("seekBar");
-seekBarEl.addEventListener("pointerdown",()=>{ seekScrubbing=true; });
-seekBarEl.addEventListener("input",e=>{
-  seekScrubbing=true;
-  const total=totalDuration();
-  if(total>0) currentTime=parseInt(e.target.value)/1000*total;
-});
-seekBarEl.addEventListener("change",()=>{ seekScrubbing=false; });
-window.addEventListener("pointerup",()=>{ seekScrubbing=false; });
-$("btnStart").onclick=()=>{ currentTime=0; };
-$("btnEnd").onclick=()=>{ currentTime=totalDuration(); };
 $("masterVol").addEventListener("input",e=> masterVol=e.target.value/100);
 $("btnFullscreen").onclick=()=>{
   const wrap=$("previewWrap");
@@ -2009,6 +2002,7 @@ document.querySelectorAll(".aspect-btn").forEach(btn=>{
     aspect={label:btn.dataset.ratio, ...ASPECTS[btn.dataset.ratio]};
     cv.width=aspect.w; cv.height=aspect.h;
     $("stageInfo").textContent=`${aspect.w} × ${aspect.h}`;
+    fitPreview();
     renderProps();
     toast("Rasio "+aspect.label+" ("+aspect.w+"×"+aspect.h+")");
   };
@@ -2220,7 +2214,14 @@ function finalizeExport(){
 
 /* Cegah aktivasi tombol bawaan browser dari tombol Space saat keyup — toggle hanya lewat handler keydown */
 document.addEventListener("keyup",e=>{
-  if(e.code==="Space" && e.target && e.target.tagName==="BUTTON") e.preventDefault();
+  if(e.code!=="Space") return;
+  const tg=(e.target && e.target.tagName)||"";
+  if(tg!=="INPUT" && tg!=="TEXTAREA" && tg!=="SELECT") e.preventDefault();
+});
+/* Cegah tombol mendapat fokus saat diklik mouse — Space tidak akan pernah memicu tombol itu lagi */
+document.addEventListener("mousedown",e=>{
+  const b=e.target.closest && e.target.closest("button");
+  if(b) e.preventDefault();
 });
 /* Setelah tombol diklik, lepas fokusnya — mencegah tombol Space memicu klik ganda (play/pause balik dalam sekejap) */
 document.addEventListener("click",e=>{
@@ -2232,7 +2233,7 @@ document.addEventListener("click",e=>{
 document.addEventListener("keydown",e=>{
   const tag=(e.target.tagName||"").toLowerCase();
   if(tag==="input"||tag==="textarea"||tag==="select") return;
-  if(e.code==="Space"){ e.preventDefault(); if(e.repeat) return; if(document.activeElement && document.activeElement.blur) document.activeElement.blur(); setPlaying(!playing); }
+  if(e.code==="Space"){ e.preventDefault(); if(e.repeat) return; if(document.activeElement && document.activeElement.blur) document.activeElement.blur(); togglePlay(); }
   else if(e.key==="ArrowRight"){ currentTime=clamp(currentTime+(e.shiftKey?5:1),0,totalDuration()); }
   else if(e.key==="ArrowLeft"){ currentTime=clamp(currentTime-(e.shiftKey?5:1),0,totalDuration()); }
   else if(e.key==="Delete"||e.key==="Backspace"){ deleteSelected(); }
@@ -2252,6 +2253,7 @@ safeInit("sfx",renderSfxGrid);
 safeInit("assets",renderAssets);
 safeInit("timeline",renderTimeline);
 safeInit("props",renderProps);
+safeInit("fit",fitPreview);
 requestAnimationFrame(loop);
 </script>
 </body>
