@@ -48,12 +48,12 @@
         <span id="freezeBadge" class="freeze-badge hidden">❄️ Freeze</span>
         <span id="videoEndHint" class="video-end hidden">🎞️ Tidak ada video di posisi ini — audio hasil edit tetap berjalan…</span>
       </div>
-      <p class="hint">Preview ini memutar <b>hasil edit</b> — video disesuaikan kecepatan/retiming-nya dan audio yang terdengar adalah mix dari semua track (efek, EQ, volume, fade, reverb…), <b>bukan file asli</b>. Navigasikan dengan tombol Play/Stop dan klik timeline.</p>
+      <p class="hint">Preview memutar <b>hasil edit</b> (bukan file asli) — audio = mix semua track, video ikut kecepatan/retiming.</p>
     </section>
 
     <section class="card">
       <h3>Tambah Efek Suara</h3>
-      <p class="hint">Efek di-generate otomatis di browser (prosedural), tanpa file eksternal.</p>
+      <p class="hint">Efek dibuat otomatis di browser.</p>
       <div id="addEffectBtns" class="effect-grid"></div>
       <div class="upload-row">
         <label class="upload-btn">📁 Upload efek sendiri
@@ -140,7 +140,7 @@
           <button id="freezeAtPlayhead" class="mini" title="Isi posisi playhead saat ini">📍 Ke playhead</button>
           <label class="f-field">Selama (s)<input type="number" id="freezeDur" min="0.5" max="10" step="0.5" value="2" /></label>
         </div>
-        <p class="hint">Frame video ditahan di titik tersebut selama N detik. <b>Freeze hanya memengaruhi video</b> — audio hasil edit tetap berjalan normal tanpa jeda. Total durasi video hasil export bertambah sepanjang durasi freeze. <b>Geser langsung di ruler</b>: pegang blok <b>❄️</b> untuk memindahkan, tepi kanannya untuk durasi.</p>
+        <p class="hint">Video ditahan N detik — <b>audio tetap normal</b>. Seret blok <b>❄️</b> di ruler untuk pindah; tepi kanan untuk durasi.</p>
       </div>
 
       <div class="vf-group">
@@ -151,7 +151,7 @@
           <label class="f-field">Sampai (s)<input type="number" id="repeatEnd" min="0.2" step="0.1" value="3" /></label>
           <label class="f-field">Ulang ×<input type="number" id="repeatCount" min="2" max="6" step="1" value="2" /></label>
         </div>
-        <p class="hint">Segmen [Dari–Sampai] diputar berturut-turut sebanyak <b>×N (total)</b> di video — <b>audio hasil edit tidak diulang</b>. <b>Drag di ruler</b>: geser blok <b>🔁×N</b> untuk memindahkan, pegang tepi kanan/kiri untuk mengubah batas, tepi blok bergaris <i>repeat</i> menandai salinan hasil. Berlaku di preview &amp; Export MP4.</p>
+        <p class="hint">Segmen diulang <b>×N</b> di video saja. Seret blok <b>🔁×N</b> di ruler untuk memindah/mengubah batas.</p>
       </div>
 
       <div class="vf-group">
@@ -164,7 +164,7 @@
         <span class="vf-label">✨ Efek Cahaya &amp; Partikel <em>(preview di canvas, hasil ikut ke-export)</em></span>
         <div id="vfParticles" class="vf-toggles"></div>
       </div>
-      <p class="hint">Semua perubahan di atas ikut ke preview dan ke hasil <b>Export Video MP4</b>.</p>
+      <p class="hint">Perubahan ikut ke preview &amp; <b>Export MP4</b>.</p>
     </section>
 
     <!-- LANE VIDEO CAPCUT (Potong · Sisip · Drag · Perpanjang) -->
@@ -185,7 +185,7 @@
         <div class="lane-label">🎥<br /><small>Bawah</small></div>
         <div class="lane-track" id="laneOverlay"></div>
       </div>
-      <p class="hint">Klik klip untuk memilih. <b>Seret</b> badan klip untuk memindahkan (bisa pindah antar lane) · seret <b>tepi kiri/kanan</b> untuk memangkas/memperpanjang durasi · <b>✂</b> potong di playhead · <b>⬇</b> salin ke lane bawah. Lane <b>Bawah</b> tampil bila tidak tertutup lane <b>Utama</b>. Export MP4 mengomposit kedua lane (atas menutupi bawah).</p>
+      <p class="hint">Klik = pilih · seret badan = pindah (bisa antar lane) · seret tepi = pangkas/perpanjang.</p>
     </section>
 
     <div id="tracks" class="tracks"></div>

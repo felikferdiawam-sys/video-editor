@@ -12,8 +12,6 @@ const EFFECTS = {
   ocean:   '🌊 Ombak',
   thunder: '⛈️ Guntur',
   fire:    '🔥 Api',
-  cicada:  '🦗 Jangkrik',
-  crowd:   '👥 Kerumunan',
 };
 
 const state = {
@@ -118,20 +116,6 @@ async function renderEffect(type, dur=6){
     const lp=off.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=400; const g=off.createGain(); g.gain.value=0.4; n.connect(lp); lp.connect(g); g.connect(dest); n.start();
     for(let i=0;i<dur*30;i++){ const t=Math.random()*dur; const o=off.createOscillator(); o.type='square'; o.frequency.value=800+Math.random()*2000;
       const cg=off.createGain(); cg.gain.setValueAtTime(0.05,t); cg.gain.exponentialRampToValueAtTime(0.0001,t+0.03); o.connect(cg); cg.connect(dest); o.start(t); o.stop(t+0.04); }
-  }
-  else if(type==='cicada'){
-    const o=off.createOscillator(); o.type='sawtooth'; o.frequency.value=4500;
-    const bp=off.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=4500; bp.Q.value=8;
-    const am=off.createGain(); am.gain.value=0.25; const lfo=off.createOscillator(); lfo.type='sine'; lfo.frequency.value=45; const lg=off.createGain(); lg.gain.value=0.25; lfo.connect(lg); lg.connect(am.gain); lfo.start();
-    o.connect(bp); bp.connect(am); am.connect(dest); o.start();
-  }
-  else if(type==='crowd'){
-    const n=off.createBufferSource(); n.buffer=fillBrown(off.createBuffer(2,sr*dur,sr));
-    const bp=off.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=700; bp.Q.value=0.7;
-    const g=off.createGain(); g.gain.value=0.6; const lfo=off.createOscillator(); lfo.frequency.value=0.3; const lg=off.createGain(); lg.gain.value=0.2; lfo.connect(lg); lg.connect(g.gain); lfo.start();
-    n.connect(bp); bp.connect(g); g.connect(dest); n.start();
-    for(let i=0;i<dur*2;i++){ const t=Math.random()*dur; const o=off.createOscillator(); o.type='sawtooth'; o.frequency.value=150+Math.random()*200;
-      const vg=off.createGain(); vg.gain.setValueAtTime(0,t); vg.gain.linearRampToValueAtTime(0.05,t+0.2); vg.gain.linearRampToValueAtTime(0,t+0.6); o.connect(vg); vg.connect(dest); o.start(t); o.stop(t+0.7); }
   }
   return off.startRendering();
 }
@@ -639,31 +623,27 @@ function applyVideoSpeedToPreview(){
 }
 
 /* ---------------- video FX: menu Edit Video ---------------- */
-const VF_DEFAULTS = { brightness:1, contrast:1, saturate:1, blur:0,
-  grayscale:false, sepia:false, negate:false, vignette:false, sharpen:false, grain:false,
-  snow:false, rain:false, fire:false, rays:false, lamps:false };
+const VF_DEFAULTS = { brightness:1, contrast:1, saturate:1,
+  grayscale:false, sepia:false, vignette:false,
+  snow:false, rain:false, rays:false, lamps:false };
 const vfState = Object.assign({}, VF_DEFAULTS);
 const VF_TOGGLES = [
   { key:'grayscale', label:'⬛ Hitam-Putih' },
   { key:'sepia',     label:'🟤 Sepia' },
-  { key:'negate',    label:'🔄 Negatif' },
   { key:'vignette',  label:'🕳️ Vignette' },
-  { key:'sharpen',   label:'🔪 Tajam' },
-  { key:'grain',     label:'🎞️ Grain Film' },
 ];
 const VF_PARTICLES = [
   { key:'rays',  label:'☀️ Sinar Matahari' },
   { key:'lamps', label:'💡 Lampu Cahaya' },
   { key:'snow',  label:'❄️ Salju' },
   { key:'rain',  label:'🌧️ Hujan' },
-  { key:'fire',  label:'🔥 Bara Api' },
 ];
 
-const vfParticles = { snow:[], rain:[], fire:[], t:0 };
-let vfLast = 0, grainPattern = null;
+const vfParticles = { snow:[], rain:[], t:0 };
+let vfLast = 0;
 
 function vfEnsure(arr, n, maker){ while(arr.length<n) arr.push(maker()); return arr; }
-function vfResetParticles(){ vfParticles.snow=[]; vfParticles.rain=[]; vfParticles.fire=[]; }
+function vfResetParticles(){ vfParticles.snow=[]; vfParticles.rain=[]; }
 
 function drawRays(ctx,W,H){
   const t=vfParticles.t;
@@ -717,34 +697,9 @@ function drawRain(ctx,W,H,dt){
   }
   ctx.restore();
 }
-function drawFire(ctx,W,H,dt){
-  vfEnsure(vfParticles.fire, 48, ()=>({x:Math.random(),y:1.02+Math.random()*0.15,vy:-(0.10+Math.random()*0.24),vx:(Math.random()-0.5)*0.05,seed:Math.random()*10,r:0.8+Math.random()*2.1,hue:12+Math.random()*38}));
-  ctx.save(); ctx.globalCompositeOperation='lighter';
-  for(const p of vfParticles.fire){
-    p.y+=p.vy*dt; p.x+=(p.vx+Math.sin(vfParticles.t*2.6+p.seed)*0.025)*dt;
-    if(p.y<-0.06){ p.y=1.03+Math.random()*0.1; p.x=Math.random(); }
-    const fl=0.55+0.45*Math.abs(Math.sin(vfParticles.t*7+p.seed*3));
-    ctx.fillStyle='hsla('+p.hue+',95%,58%,'+(0.72*fl)+')';
-    ctx.beginPath(); ctx.arc(p.x*W,p.y*H,p.r*(H/360)*(1.15-p.y*0.4)+0.6,0,Math.PI*2); ctx.fill();
-    ctx.fillStyle='hsla(46,100%,74%,'+(0.8*fl)+')';
-    ctx.beginPath(); ctx.arc(p.x*W,p.y*H,Math.max(0.5,p.r*(H/360)*0.45),0,Math.PI*2); ctx.fill();
-  }
-  ctx.restore();
-}
-function drawGrain(ctx,W,H){
-  if(!grainPattern){
-    const c=document.createElement('canvas'); c.width=c.height=140; const g=c.getContext('2d');
-    const id=g.createImageData(140,140);
-    for(let i=0;i<id.data.length;i+=4){ const v=(Math.random()*255)|0; id.data[i]=id.data[i+1]=id.data[i+2]=v; id.data[i+3]=255; }
-    g.putImageData(id,0,0); grainPattern=ctx.createPattern(c,'repeat');
-  }
-  ctx.save(); ctx.globalAlpha=0.09; ctx.translate(Math.random()*140,Math.random()*140);
-  ctx.fillStyle=grainPattern; ctx.fillRect(-140,-140,W+280,H+280); ctx.restore();
-}
 function vfDrawFrame(ctx,W,H,dt){
   if(vfState.rays) drawRays(ctx,W,H);
   if(vfState.lamps) drawLamps(ctx,W,H);
-  if(vfState.fire) drawFire(ctx,W,H,dt);
   if(vfState.rain) drawRain(ctx,W,H,dt);
   if(vfState.snow) drawSnow(ctx,W,H,dt);
 }
@@ -752,10 +707,8 @@ function vfDrawFrame(ctx,W,H,dt){
 function applyVfPreview(){
   const v=$('video'); if(!v) return;
   const f=['brightness('+vfState.brightness+')','contrast('+vfState.contrast+')','saturate('+vfState.saturate+')'];
-  if(vfState.blur>0) f.push('blur('+vfState.blur+'px)');
   if(vfState.grayscale) f.push('grayscale(1)');
   if(vfState.sepia) f.push('sepia(0.9)');
-  if(vfState.negate) f.push('invert(1)');
   v.style.filter=f.join(' ');
   const wrap=v.closest('.video-frame'); if(wrap) wrap.classList.toggle('vignette', vfState.vignette);
   document.querySelectorAll('.vf-toggles button').forEach(b=>b.classList.toggle('on', !!vfState[b.dataset.key]));
@@ -764,7 +717,7 @@ function applyVfPreview(){
 function vfPreviewLoop(ts){
   requestAnimationFrame(vfPreviewLoop);
   const canvas=$('videoFxCanvas'); if(!canvas) return;
-  const want=vfState.snow||vfState.rain||vfState.fire||vfState.rays||vfState.lamps||vfState.grain;
+  const want=vfState.snow||vfState.rain||vfState.rays||vfState.lamps;
   if(!want){ if(!canvas.hidden) canvas.hidden=true; vfLast=0; return; }
   const v=$('video');
   const W=Math.max(2,v.videoWidth||640), H=Math.max(2,v.videoHeight||360);
@@ -775,7 +728,6 @@ function vfPreviewLoop(ts){
   ctx.clearRect(0,0,W,H);
   vfParticles.t+=dt;
   vfDrawFrame(ctx,W,H,dt);
-  if(vfState.grain) drawGrain(ctx,W,H);
 }
 
 function buildVideoChain(vSpeed){
@@ -784,16 +736,12 @@ function buildVideoChain(vSpeed){
   if(cropOn()){ const r=cropRect(); const W=r.vw-(r.vw%2), H=r.vh-(r.vh%2); c.push('crop='+r.cw+':'+r.ch+':'+r.cx+':'+r.cy, 'scale='+W+':'+H); }
   if(vfState.brightness!==1||vfState.contrast!==1||vfState.saturate!==1)
     c.push('eq=brightness='+(vfState.brightness-1).toFixed(3)+':contrast='+vfState.contrast.toFixed(3)+':saturation='+vfState.saturate.toFixed(3));
-  if(vfState.blur>0) c.push('boxblur='+vfState.blur.toFixed(1));
   if(vfState.grayscale) c.push('hue=s=0');
   if(vfState.sepia) c.push('colorchannelmixer=.393:.769:.189:0:.349:.686:.168:0:.272:.534:.131');
-  if(vfState.negate) c.push('negate');
-  if(vfState.sharpen) c.push('unsharp=5:5:1.2');
   if(vfState.vignette) c.push('vignette=PI/3.2');
-  if(vfState.grain) c.push('noise=alls=14:allf=t+u');
   return c.join(',');
 }
-function hasParticleFx(){ return vfState.snow||vfState.rain||vfState.fire||vfState.rays||vfState.lamps; }
+function hasParticleFx(){ return vfState.snow||vfState.rain||vfState.rays||vfState.lamps; }
 
 async function renderOverlayFrames(W,H,duration,fps,onProgress){
   const OW=Math.max(2,Math.min(W,640)), OH=Math.max(2,Math.round(OW*H/W));
@@ -801,8 +749,8 @@ async function renderOverlayFrames(W,H,duration,fps,onProgress){
   const cv=document.createElement('canvas'); cv.width=ow; cv.height=oh;
   const ctx=cv.getContext('2d');
   // render deterministik dari kondisi bersih
-  const backup={snow:vfParticles.snow, rain:vfParticles.rain, fire:vfParticles.fire, t:vfParticles.t};
-  vfParticles.snow=[]; vfParticles.rain=[]; vfParticles.fire=[]; vfParticles.t=0;
+  const backup={snow:vfParticles.snow, rain:vfParticles.rain, t:vfParticles.t};
+  vfParticles.snow=[]; vfParticles.rain=[]; vfParticles.t=0;
   const frames=Math.ceil(duration*fps), dt=1/fps, files=[];
   for(let i=0;i<frames;i++){
     ctx.clearRect(0,0,ow,oh);
@@ -812,7 +760,7 @@ async function renderOverlayFrames(W,H,duration,fps,onProgress){
     files.push(blob);
     if(onProgress) onProgress((i+1)/frames);
   }
-  vfParticles.snow=backup.snow; vfParticles.rain=backup.rain; vfParticles.fire=backup.fire; vfParticles.t=backup.t;
+  vfParticles.snow=backup.snow; vfParticles.rain=backup.rain; vfParticles.t=backup.t;
   return files;
 }
 
@@ -1542,7 +1490,6 @@ function init(){
     { label:'Kecerahan', key:'brightness', min:0.4, max:1.6, step:0.02, fmt:v=>v.toFixed(2) },
     { label:'Kontras',   key:'contrast',   min:0.4, max:1.8, step:0.02, fmt:v=>v.toFixed(2) },
     { label:'Saturasi',  key:'saturate',   min:0,   max:3,   step:0.02, fmt:v=>v.toFixed(2) },
-    { label:'Blur',      key:'blur',       min:0,   max:8,   step:0.1,  fmt:v=>v.toFixed(1)+'px' },
   ];
   const vfS=$('vfSliders');
   for(const def of vfSliderDefs){

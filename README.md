@@ -7,7 +7,7 @@ Cocok untuk menambahkan efek suara (hujan, angin, burung, ombak, guntur, api, ja
 ## ✨ Fitur
 
 - **Ekstrak audio dari video** (via FFmpeg.wasm) — mendukung MP4, MKV, WebM, dll.
-- **Efek suara prosedural** — dibuat otomatis di browser: Hujan 🌧️, Angin 🌬️, Burung 🐦, Ombak 🌊, Guntur ⛈️, Api 🔥, Jangkrik 🦗, Kerumunan 👥
+- **Efek suara prosedural** — dibuat otomatis di browser: Hujan 🌧️, Angin 🌬️, Burung 🐦, Ombak 🌊, Guntur ⛈️, Api 🔥
 - **Upload efek sendiri** — mp3/wav jadi track baru.
 - **🎬 Video — Mode CapCut** (lane di atas timeline) — video tampil sebagai **klip di lane** dan bisa diedit seperti editor video sungguhan:
   - **✂ Potong di playhead** — potong klip jadi per-bagian (split); hasil potongan otomatis terpilih.
@@ -20,8 +20,8 @@ Cocok untuk menambahkan efek suara (hujan, angin, burung, ombak, guntur, api, ja
 - **🔁 Repeat Segmen** — pilih segmen `Dari–Sampai (s)` lalu ulangi sebanyak **×N (total, maks 6)** di video (audio hasil edit tidak diulang). **Drag & drop di ruler**: geser blok 🔁×N untuk memindahkan segmen, pegang tepi kanan/kiri untuk mengubah batas; salinan repeat ditandai blok bergaris putus-putus. Berlaku di preview dan **Export Video MP4** (segmen disisipkan berturut-turut via `trim`+`concat`).
 - **Preview = Hasil Edit** — kotak preview bukan lagi file asli: video di-retime sesuai kecepatan efektif dan suara yang terdengar adalah mix semua track (efek, EQ, fade, reverb…). Kontrol video asli dihapus, mute terkunci, ada badge "Preview Hasil Edit" dan indikator jika video berakhir lebih dulu dari audio.
 - **🎞️ Menu Edit Video** (di atas track Audio Video) — Kecepatan Video (0.25×–4× + reset + label efektif) ditambah efek visual yang ikut ke preview & export MP4:
-  - **Warna/Gambar:** Kecerahan, Kontras, Saturasi, Blur, Hitam-Putih, Sepia, Negatif, Vignette, Tajam (unsharp), Grain Film.
-  - **Efek cahaya & partikel (canvas):** ☀️ Sinar Matahari (god rays), 💡 Lampu Cahaya (glow orbs), ❄️ Salju, 🌧️ Hujan, 🔥 Bara Api — dipreview real-time lalu di-render jadi PNG overlay 10fps dan dibakar ke video saat export (tanpa perlu file eksternal).
+  - **Warna/Gambar:** Kecerahan, Kontras, Saturasi, Hitam-Putih, Sepia, Vignette.
+  - **Efek cahaya & partikel (canvas):** ☀️ Sinar Matahari (god rays), 💡 Lampu Cahaya (glow orbs), ❄️ Salju, 🌧️ Hujan — dipreview real-time lalu di-render jadi PNG overlay 10fps dan dibakar ke video saat export (tanpa perlu file eksternal).
 - **Kecepatan Video** — slider khusus di kartu Edit Video (0.25×–4×, tombol reset) yang mengatur kecepatan **video saja** (preview & export MP4), dikalikan di atas kecepatan track Audio Video. Contoh: audio sudah 0.90× tapi video masih terlalu cepat → set video 0.85×, tampil "Efektif untuk video: 0.77×". Export otomatis re-encode `setpts`.
 - **Sync kecepatan video ↔ audio** — ubah **Speed** pada track "Audio Video", maka video (preview dan hasil export MP4) ikut menyesuaikan; panjang clip otomatis di-skala agar seluruh konten audio tetap dipakai. Teks/subtitle di video tetap sinkron dengan suara. Bisa dimatikan lewat checkbox **🎬 Video ikut kecepatan audio**.
 - **Multi-track timeline** — setiap track punya: mulai/panjang (s), volume, pan L/R, fade in/out, EQ 3-band (Low/Mid/High), Reverb, Speed (0.25×–4×), Pitch.
