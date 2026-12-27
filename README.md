@@ -1,7 +1,26 @@
 # 🎬 VidEdit Web — Editor Video seperti CapCut (di Browser)
 
+> **Versi aplikasi: v1.1** — label versi tampil di samping judul aplikasi.
+> Setiap ada perubahan rilis, angka terakhirnya naik (v1.1 → v1.2 → v1.3 …) lewat konstanta `APP_VERSION` di `index.html`.
+> Dirancang khusus untuk **Chrome di komputer** (desktop), bukan untuk HP.
+
 Editor video berbasis web yang berjalan langsung di **Chrome** — tanpa install, tanpa server.
 Semua file diproses lokal di browser, jadi video kamu tidak di-upload ke mana pun.
+
+## 🛡️ v1.1 — Stabil & Anti-Error
+
+File ini adalah **satu file utuh** (`index.html`, semua CSS+JS di dalamnya) dengan struktur lengkap:
+`State → Utilitas → Aset/Media → Timeline → Properti → Mesin Putar → Efek Suara → Ekspor → Init`.
+
+Perlindungan terhadap bug:
+
+- **Penjaga error global** — kesalahan kecil pada satu fitur tidak lagi mematikan seluruh aplikasi; muncul pesan ramah, bukan halaman macet
+- **Sinkronisasi media per-klip dalam try/catch** — satu elemen video/audio bermasalah tidak menghentikan elemen lain
+- **Loop pemutaran tahan banting** — frame tetap jalan walau ada gangguan sesaat
+- **Ekspor aman** — pemeriksaan dukungan `MediaRecorder`, audio gagal per-klip dilewati (bukan gagal total), dan finalisasi tidak bisa terpicu dua kali
+- **Normalisasi klip** — proyek lama (JSON) dan undo/redo otomatis dilengkapi field yang kurang (pitch, fade, dll)
+- **Inisialisasi per-fitur** — jika satu panel gagal dimuat, panel lain tetap berfungsi
+- Pesan error pemuatan file yang jelas, bukan diam-diam gagal
 
 ## ✨ Fitur
 
@@ -20,18 +39,21 @@ Semua file diproses lokal di browser, jadi video kamu tidak di-upload ke mana pu
 - ⏩ **Kecepatan** 0.25×–4×, **volume**, **fade masuk/keluar**
 - 🔄 **Posisi, skala, rotasi, balik horizontal, opasitas** untuk setiap klip
 - 📐 **Rasio aspek** 16:9 (YouTube), 9:16 (TikTok/Reels), 1:1, 4:5 (Instagram)
-- ⏯️ **Pratinjau real-time** di canvas — tombol **▶ Putar / ❚❚ Jeda** dan **⏹ Stop** (berhenti & kembali ke awal) di bawah pratinjau, progress bar yang bisa digeser, plus scrub timeline
+- ⏯️ **Pratinjau real-time** di canvas — tombol **▶ PUTAR**, **⏸ JEDA** (berhenti tepat di detik itu; PUTAR melanjutkan dari titik yang sama, tidak mengulang dari awal), dan **⏹ STOP** (berhenti & kembali ke awal) di bawah pratinjau, progress bar yang bisa digeser, plus scrub timeline. Klik pada video pratinjau juga untuk putar/jeda
 - ⬆ **Ekspor video** (WebM/MP4 bila didukung Chrome) langsung terunduh
 - 💾 **Simpan / buka proyek** sebagai file `.json` (metadata)
 
 Pintasan: `Space` putar/jeda • `←` `→` geser 1 detik (Shift = 5 detik) • `Ctrl+D` duplikat • `Delete` hapus
 
-## 📱 Responsif & Ramah Sentuhan
+## 💻 Responsif Khusus Komputer (Chrome Desktop)
 
-- **Desktop lebar** — layout penuh 4 kolom (menu • panel • pratinjau • properti)
-- **Tablet (≤900px)** — panel menu pindah ke bawah pratinjau, properti jadi drawer geser dari kanan (tombol **🎚️ Properti** / **✕**)
-- **HP (≤600px)** — sidebar jadi bar navigasi atas ala CapCut mobile, topbar ringkas (label tombol disembunyikan), grid media 3 kolom
-- Tombol-tombol diperbesar (≥38px) dan klip timeline bisa diseret dengan sentuhan (`touch-action: none`) tanpa halaman ikut bergeser
+Aplikasi ini **dirancang untuk Chrome di komputer** dan tidak dioptimalkan untuk HP — struktur menunya mengikuti lebar jendela komputer:
+
+- **Layar lebar (≥1440px)** — layout penuh: menu • panel • pratinjau • properti, timeline lebar di bawah
+- **Laptop standar (≤1440px)** — panel kiri/kanan sedikit menyempit, tampilan tetap 4 kolom
+- **Jendela kecil (≤1180px)** — panel lebih ringkas, subjudul logo disembunyikan
+- **Jendela mini (≤980px)** — tetap 4 kolom: nama proyek & label tombol topbar disembunyikan (ikon saja), label track timeline mengecil dan track lebih pendek, agar editor tetap nyaman dipakai di jendela Chrome yang diperkecil
+- **Versi** — label `v1.1` tampil di samping judul aplikasi; angka terakhir naik setiap ada perubahan rilis
 
 ## ▶️ Cara Menjalankan
 

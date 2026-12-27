@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>VidEdit Web v2.0 — Editor Video seperti CapCut</title>
+<title>VidEdit Web v1.1 — Editor Video seperti CapCut</title>
 <style>
   :root{
     --bg0:#0b0b0f; --bg1:#141419; --bg2:#1b1b22; --bg3:#23232c;
@@ -24,7 +24,6 @@
   ::-webkit-scrollbar-thumb{background:#343440;border-radius:6px}
   ::-webkit-scrollbar-track{background:transparent}
   .hidden{display:none!important}
-  .only-small{display:none!important}
 
   /* ---------- TOP BAR ---------- */
   .topbar{
@@ -37,6 +36,7 @@
     background:linear-gradient(135deg,var(--accent),var(--accent2));font-weight:900;
   }
   .logo small{display:block;font-size:9.5px;color:var(--muted);font-weight:400;letter-spacing:.4px}
+  .version-tag{display:inline-block;background:#132b27;color:var(--accent);border:1px solid #1e4a41;font-size:10px;font-weight:700;padding:1px 7px;border-radius:20px;margin-left:7px;vertical-align:middle;letter-spacing:.3px}
   #projectName{
     background:transparent;border:1px solid transparent;border-radius:7px;padding:6px 9px;
     font-size:13px;width:190px;color:var(--text);
@@ -299,55 +299,32 @@
   #toast.show{opacity:1;transform:translate(-50%,0)}
   #mediaPool{position:absolute;width:2px;height:2px;overflow:hidden;opacity:0;pointer-events:none;left:-10px;top:-10px}
 
-  /* ---------- RESPONSIF ---------- */
-  @media (max-width:1200px){
-    .app{grid-template-columns:56px 252px minmax(0,1fr) 264px}
-    #projectName{width:130px}
-    .topbar .btn{padding:8px 10px}
+  /* ---------- RESPONSIF KHUSUS KOMPUTER (Chrome Desktop) ---------- */
+  @media (max-width:1440px){
+    .app{grid-template-columns:56px 260px minmax(0,1fr) 272px}
+    #projectName{width:150px}
   }
-  @media (max-width:900px){
-    .app{grid-template-columns:62px minmax(0,1fr);grid-template-rows:minmax(0,1fr) 230px 250px;
-      grid-template-areas:"side stage" "side panel" "tl tl"}
-    .props{display:none}
-    .props.mobile-open{display:block;position:absolute;right:0;top:0;bottom:0;width:min(300px,88vw);z-index:60;box-shadow:-16px 0 40px rgba(0,0,0,.55)}
-    .only-small{display:inline-flex!important;align-items:center;justify-content:center}
-    .asset-grid{grid-template-columns:repeat(4,1fr)}
-    .filter-grid{grid-template-columns:repeat(4,1fr)}
-    .sfx-grid{grid-template-columns:repeat(6,1fr)}
+  @media (max-width:1180px){
+    .app{grid-template-columns:54px 232px minmax(0,1fr) 248px}
+    #projectName{width:110px}
+    .topbar .btn{padding:8px 10px}
+    .logo small{display:none}
+    .tl-labels{width:84px}
+  }
+  @media (max-width:980px){
+    /* Jendela komputer kecil/laptop mini: tetap layout desktop 4 kolom, lebih ringkas */
+    .app{grid-template-columns:52px 208px minmax(0,1fr) 224px;grid-template-rows:minmax(0,1fr) 262px}
+    #projectName{display:none}
+    .topbar .btn .btn-label{display:none}
+    .tl-labels{width:70px}
+    .tl-track-label{font-size:10px;padding:0 6px;gap:4px}
     .tl-track.t-text,.tl-track-label.t-text{height:28px}
     .tl-track.t-main,.tl-track-label.t-main{height:42px}
     .tl-track.t-vb,.tl-track-label.t-vb{height:36px}
     .tl-track.t-sticker,.tl-track-label.t-sticker{height:28px}
     .tl-track.t-sfx,.tl-track-label.t-sfx{height:32px}
     .tl-track.t-audio,.tl-track-label.t-audio{height:32px}
-    .tl-labels{width:80px}
-    .tl-track-label{font-size:10px;padding:0 7px;gap:4px}
-    #projectName{width:105px}
-    .logo small{display:none}
-  }
-  @media (max-width:600px){
-    .topbar{flex-wrap:wrap;height:auto;min-height:52px;padding:6px 8px;gap:7px}
-    .app{grid-template-columns:minmax(0,1fr);grid-template-rows:48px minmax(150px,1fr) 206px 226px;
-      grid-template-areas:"side" "stage" "panel" "tl"}
-    .sidebar{flex-direction:row;justify-content:space-around;padding:4px 6px;border-right:none;border-bottom:1px solid var(--border)}
-    .side-btn{flex-direction:row;width:auto;flex:1;padding:7px 2px;gap:5px;font-size:10px;min-height:38px}
-    .side-btn .ic{font-size:16px}
-    .side-btn.active::before{left:18%;right:18%;top:-4px;height:3px;width:auto}
-    .panel{border-right:none;border-top:1px solid var(--border)}
-    #projectName{display:none}
-    .logo{font-size:13px}
-    .aspect-btn{padding:4px 7px;font-size:11px}
-    .topbar .btn{padding:7px 9px;font-size:11.5px}
-    .btn .btn-label{display:none}
-    .asset-grid{grid-template-columns:repeat(3,1fr)}
-    .filter-grid{grid-template-columns:repeat(3,1fr)}
-    .sfx-grid{grid-template-columns:repeat(4,1fr)}
-    .tl-labels{width:62px}
-    .time-display{min-width:94px}
-    #btnPlayBig,#btnStopBig{padding:8px 12px}
-    .tbtn{min-width:0;flex:1;padding:10px 6px;font-size:12px}
-    .tbtn-play{font-size:13px}
-    .props.mobile-open{width:min(320px,94vw)}
+    .side-btn{font-size:9px}
   }
 </style>
 </head>
@@ -357,7 +334,7 @@
 <header class="topbar">
   <div class="logo">
     <div class="logo-badge">▶</div>
-    <div>VidEdit Web<small>EDITOR VIDEO • ALA CAPCUT</small></div>
+    <div>VidEdit Web<span class="version-tag" id="appVersion">v1.1</span><small>EDITOR VIDEO • ALA CAPCUT</small></div>
   </div>
   <input id="projectName" type="text" value="Proyek Tanpa Judul" title="Nama proyek">
   <div class="spacer"></div>
@@ -469,7 +446,6 @@
       <label style="display:flex;align-items:center;gap:6px">Latar
         <input type="color" id="bgColor" value="#000000" title="Warna latar canvas">
       </label>
-      <button class="btn only-small" id="btnToggleProps" title="Tampilkan / sembunyikan panel properti">🎚️ Properti</button>
       <button class="ctl-btn" id="btnFullscreen" title="Layar penuh pratinjau" style="width:auto;padding:0 10px">⛶ <span class="btn-label">Layar Penuh</span></button>
     </div>
     <div class="preview-wrap" id="previewWrap">
@@ -485,6 +461,7 @@
     <div class="transport-bar" title="Kontrol putar hasil edit">
       <button class="tbtn" id="btnStartBig" title="Kembali ke awal video">⏮ Awal</button>
       <button class="tbtn tbtn-play" id="btnPlayHuge" title="Putar / Jeda hasil edit (Space)">▶ PUTAR</button>
+      <button class="tbtn" id="btnPauseHuge" title="Jeda tepat di posisi ini — Putar akan melanjutkan dari detik yang sama">⏸ JEDA</button>
       <button class="tbtn tbtn-stop" id="btnStopHuge" title="Berhenti dan kembali ke awal">⏹ STOP</button>
       <button class="tbtn" id="btnEndBig" title="Loncat ke akhir video">Akhir ⏭</button>
     </div>
@@ -508,7 +485,6 @@
   <aside class="props" id="propsPanel">
     <div style="display:flex;align-items:center;justify-content:space-between">
       <h3>Properti</h3>
-      <button class="ctl-btn only-small" id="btnCloseProps" title="Tutup panel properti">✕</button>
     </div>
     <p class="sub" id="propsSub">Pilih klip di timeline untuk mengatur trim, kecepatan, volume, posisi, dan tampilannya.</p>
     <div class="empty-note" id="propEmpty">Tidak ada klip terpilih.<br>Klik klip pada timeline di bawah.</div>
@@ -763,6 +739,10 @@
 "use strict";
 /* Penjaga global: error kecil tidak boleh mematikan aplikasi */
 let __lastErrToast = 0;
+/* === VERSI APLIKASI ===
+   Label versi tampil di samping judul. Setiap ada perubahan rilis,
+   naikkan angka terakhir saja di sini: "1.1" -> "1.2" -> "1.3" ... */
+const APP_VERSION = "1.1";
 window.addEventListener("error", function(){
   const now = Date.now();
   if(now - __lastErrToast > 4000){ __lastErrToast = now; try{ toast("Ada gangguan kecil, tapi aplikasi tetap berjalan. Coba ulangi aksi terakhir."); }catch(e){} }
@@ -1518,7 +1498,7 @@ function renderProps(){
   $("propEmpty").classList.toggle("hidden", !!c);
   $("propClip").classList.toggle("hidden", !c);
   $("propsSub").textContent = c? "Mengatur klip: "+kindLabel(c) : "Pilih klip di timeline untuk mengatur trim, kecepatan, volume, posisi, dan tampilannya.";
-  if(c && window.innerWidth<=900) $("propsPanel").classList.add("mobile-open");
+  // Desktop-only: panel properti selalu tampil di kolom kanan
   if(!c) return;
 
   $("pKindTag").textContent=kindLabel(c);
@@ -1647,8 +1627,6 @@ $("pUnderline").onclick=()=>{ const c=selectedClip(); if(c){ c.underline=!c.unde
 $("pFlipH").onclick=()=>{ const c=selectedClip(); if(c){ c.flipH=!c.flipH; toast(c.flipH?"Klip dibalik horizontal ↔":"Balik horizontal dimatikan"); } };
 $("pCenter").onclick=()=>{ const c=selectedClip(); if(c){ c.x=0; c.y=0; c.rotation=0; renderProps(); } };
 $("pDuplicate").onclick=()=>duplicateSelected();
-$("btnToggleProps").onclick=()=> $("propsPanel").classList.toggle("mobile-open");
-$("btnCloseProps").onclick=()=> $("propsPanel").classList.remove("mobile-open");
 $("pDelete").onclick=()=>deleteSelected();
 
 /* ---------------- Aksi klip: potong, duplikat, hapus ---------------- */
@@ -1798,12 +1776,12 @@ function syncMedia(){
           if("preservesPitch" in el) el.preservesPitch = !(c.pitch && c.pitch!==1);
           else if("mozPreservesPitch" in el) el.mozPreservesPitch = !(c.pitch && c.pitch!==1);
         }catch(e){}
-        if(el.ended || Math.abs(el.currentTime-local)>0.4){ try{ el.currentTime=local; }catch(e){} }
+        if(!el.seeking && (el.ended || Math.abs(el.currentTime-local)>0.4)){ try{ el.currentTime=local; }catch(e){} }
         if(playing && el.paused){ const pr=el.play(); if(pr && pr.catch) pr.catch(()=>{}); }
       } else {
         if(!el.paused){ try{ el.pause(); }catch(e){} }
         // saat scrubbing/jeda, posisikan video aktif agar frame tepat
-        if(!playing && (c.kind==="main"||c.kind==="overlayVideo") && el.tagName==="VIDEO" && Math.abs(el.currentTime-local)>0.06){
+        if(!playing && !el.seeking && (c.kind==="main"||c.kind==="overlayVideo") && el.tagName==="VIDEO" && Math.abs(el.currentTime-local)>0.15){
           try{ el.currentTime=local; }catch(e){}
         }
       }
@@ -1983,9 +1961,11 @@ function loop(ts){
 
 /* ---------------- Kontrol pemain ---------------- */
 $("btnPlay").onclick=()=>setPlaying(!playing);
+cv.addEventListener("click",()=>setPlaying(!playing));
 $("btnPlayBig").onclick=()=>setPlaying(!playing);
 $("btnStopBig").onclick=stopPlayback;
 $("btnPlayHuge").onclick=()=>setPlaying(!playing);
+$("btnPauseHuge").onclick=()=>setPlaying(false);
 $("btnStopHuge").onclick=stopPlayback;
 $("btnStartBig").onclick=()=>{ currentTime=0; };
 $("btnEndBig").onclick=()=>{ currentTime=totalDuration(); };
@@ -2226,11 +2206,17 @@ function finalizeExport(){
   toast("Video berhasil diekspor 🎉");
 }
 
+/* Setelah tombol diklik, lepas fokusnya — mencegah tombol Space memicu klik ganda (play/pause balik dalam sekejap) */
+document.addEventListener("click",e=>{
+  const b=e.target.closest && e.target.closest("button");
+  if(b) b.blur();
+});
+
 /* ---------------- Pintasan keyboard ---------------- */
 document.addEventListener("keydown",e=>{
   const tag=(e.target.tagName||"").toLowerCase();
   if(tag==="input"||tag==="textarea"||tag==="select") return;
-  if(e.code==="Space"){ e.preventDefault(); setPlaying(!playing); }
+  if(e.code==="Space"){ e.preventDefault(); if(document.activeElement && document.activeElement.blur) document.activeElement.blur(); setPlaying(!playing); }
   else if(e.key==="ArrowRight"){ currentTime=clamp(currentTime+(e.shiftKey?5:1),0,totalDuration()); }
   else if(e.key==="ArrowLeft"){ currentTime=clamp(currentTime-(e.shiftKey?5:1),0,totalDuration()); }
   else if(e.key==="Delete"||e.key==="Backspace"){ deleteSelected(); }
@@ -2238,11 +2224,12 @@ document.addEventListener("keydown",e=>{
   else if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="b"){ e.preventDefault(); splitAtPlayhead(); }
   else if((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="z"){ e.preventDefault(); e.shiftKey? redo(): undo(); }
   else if(e.key.toLowerCase()==="f" && !e.ctrlKey && !e.metaKey){ freezeAtPlayhead(); }
-  else if(e.key==="Escape"){ $("propsPanel").classList.remove("mobile-open"); if(!exporting) $("exportModal").classList.remove("open"); }
+  else if(e.key==="Escape"){ if(!exporting) $("exportModal").classList.remove("open"); }
 });
 
 /* ---------------- Init ---------------- */
 function safeInit(name,fn){ try{ fn(); }catch(e){ console.warn("Gagal inisialisasi:",name,e); } }
+safeInit("version",()=>{ const v=$("appVersion"); if(v) v.textContent="v"+APP_VERSION; console.info("VidEdit Web v"+APP_VERSION); });
 safeInit("filter",renderFilters);
 safeInit("sticker",renderStickers);
 safeInit("sfx",renderSfxGrid);
