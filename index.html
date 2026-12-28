@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>VidEdit Web v1.12 — Editor Video seperti CapCut</title>
+<title>VidEdit Web v1.13 — Editor Video seperti CapCut</title>
 <style>
   :root{
     --bg0:#0b0b0f; --bg1:#141419; --bg2:#1b1b22; --bg3:#23232c;
@@ -339,7 +339,7 @@
 <header class="topbar">
   <div class="logo">
     <div class="logo-badge">▶</div>
-    <div>VidEdit Web<span class="version-tag" id="appVersion">v1.12</span><small>EDITOR VIDEO • ALA CAPCUT</small></div>
+    <div>VidEdit Web<span class="version-tag" id="appVersion">v1.13</span><small>EDITOR VIDEO • ALA CAPCUT</small></div>
   </div>
   <input id="projectName" type="text" value="Proyek Tanpa Judul" title="Nama proyek">
   <div class="spacer"></div>
@@ -628,8 +628,8 @@
 let __lastErrToast = 0;
 /* === VERSI APLIKASI ===
    Label versi tampil di samping judul. Setiap ada perubahan rilis,
-   naikkan angka terakhir saja di sini: "1.12" -> "1.13" -> "1.14" ... */
-const APP_VERSION = "1.12";
+   naikkan angka terakhir saja di sini: "1.13" -> "1.14" -> "1.15" ... */
+const APP_VERSION = "1.13";
 window.addEventListener("error", function(){
   const now = Date.now();
   if(now - __lastErrToast > 4000){ __lastErrToast = now; try{ toast("Ada gangguan kecil, tapi aplikasi tetap berjalan. Coba ulangi aksi terakhir."); }catch(e){} }
@@ -868,7 +868,7 @@ function addAssetToTimeline(asset, asOverlay=false){
     c.lane=asset.sfx?4:5;
     if(asset.sfx){
       c.start=currentTime;
-      toast("Efek suara ditambahkan di playhead 🔊 — seret di track Efek untuk memindahkannya");
+      toast("Efek suara ditambahkan di playhead 🔊 — seret ujung klip untuk memanjangkan/mendekkannya, atau seret badannya untuk memindahkannya");
     } else {
       const ends=clips.filter(k=>k.kind==="audio").map(k=>k.start+k.duration);
       c.start = ends.length? Math.max(...ends) : 0;
@@ -1298,8 +1298,8 @@ function renderTimeline(){
     const lbl=document.createElement("span"); lbl.className="lbl";
     lbl.textContent=(c.kind==="text"?"T ":c.kind==="audio"?"🎵 ":c.kind==="sfx"?"🔊 ":c.kind==="overlayVideo"?"🎞️ ":"")+clipLabel(c);
     el.appendChild(lbl);
-    const hl=document.createElement("span"); hl.className="handle l"; hl.dataset.side="left"; el.appendChild(hl);
-    const hr=document.createElement("span"); hr.className="handle r"; hr.dataset.side="right"; el.appendChild(hr);
+    const hl=document.createElement("span"); hl.className="handle l"; hl.dataset.side="left"; hl.title="Seret untuk memendekkan/memanjangkan dari kiri"; el.appendChild(hl);
+    const hr=document.createElement("span"); hr.className="handle r"; hr.dataset.side="right"; hr.title="Seret untuk memanjangkan/mendekkan klip"; el.appendChild(hr);
 
     el.addEventListener("pointerdown", e=>onClipPointerDown(e,c,el));
     if(trackEl) trackEl.appendChild(el);
@@ -1321,7 +1321,8 @@ function onClipPointerDown(e,c,el){
   selectClip(c.id);
   const side=e.target.dataset?.side;
   const startX=e.clientX, startY=e.clientY, orig={...c};
-  const isSource = k => k==="main"||k==="audio"||k==="sfx"||k==="overlayVideo";
+  const isSource = k => k==="main"||k==="audio"||k==="overlayVideo";
+  const isFx = k => k==="sfx"; // efek suara boleh dipanjangkan melewati durasi bawaannya (diputar berulang/loop)
 
   // ----- Mode TRIM (seret gagang kiri/kanan klip) -----
   if(side){
@@ -1329,7 +1330,8 @@ function onClipPointerDown(e,c,el){
     function moveTrim(ev){
       const dt=(ev.clientX-startX)/pps;
       if(mode==="trim-right"){
-        c.duration=clamp(orig.duration+dt,0.3, isSource(orig.kind)? Math.max(0.3,((orig.sourceDuration||60)-orig.trimStart)/effectiveRate(orig)):60);
+        const maxDur = isFx(orig.kind)? 600 : isSource(orig.kind)? Math.max(0.3,((orig.sourceDuration||60)-orig.trimStart)/effectiveRate(orig)) : 60;
+        c.duration=clamp(orig.duration+dt,0.3,maxDur);
         if(c.kind==="main") recalcMain();
       } else {
         if(isSource(c.kind)){
@@ -1507,7 +1509,7 @@ function bindProp(id, fn){
   $(id).addEventListener("input", e=>{ const c=selectedClip(); if(!c) return; fn(c,e.target); syncPropOutputs(c); });
 }
 bindProp("pVolume",  (c,el)=> c.volume=el.value/100);
-bindProp("pTrimStart",(c,el)=>{ c.trimStart=parseFloat(el.value); const left=(c.sourceDuration||0)-c.trimStart; if(left>0.2 && c.duration>left) c.duration=left; recalcMain(); renderTimeline(); });
+bindProp("pTrimStart",(c,el)=>{ c.trimStart=parseFloat(el.value); const left=(c.sourceDuration||0)-c.trimStart; if(c.kind!=="sfx" && left>0.2 && c.duration>left) c.duration=left; recalcMain(); renderTimeline(); });
 bindProp("pSpeedRange",(c,el)=> c.speed=parseFloat(el.value));
 bindProp("pPitch",(c,el)=> setPitch(c,parseInt(el.value)));
 bindProp("pAFadeIn",(c,el)=> c.aFadeIn=parseFloat(el.value));
@@ -1558,8 +1560,10 @@ function splitClipInternal(c,t){
   right.name=c.name;
   right.duration=c.duration-offset;
   right.start=t;
-  if((c.kind==="main"||c.kind==="audio"||c.kind==="sfx"||c.kind==="overlayVideo") && c.sourceDuration>0)
+  if((c.kind==="main"||c.kind==="audio"||c.kind==="sfx"||c.kind==="overlayVideo") && c.sourceDuration>0){
     right.trimStart=c.trimStart+offset*effectiveRate(c);
+    if(c.kind==="sfx") right.trimStart%=c.sourceDuration; // efek berulang: posisi putar selalu di dalam sumber aslinya
+  }
   c.duration=offset;
   if(c.kind==="main"){
     const idx=clips.indexOf(c); clips.splice(idx+1,0,right);
@@ -1668,7 +1672,8 @@ function syncMedia(){
       const el=c.el;
       const active=isActive(c);
       const speed=effectiveRate(c);
-      const local=Math.max(0, (c.trimStart||0) + (currentTime-c.start)*speed);
+      let local=Math.max(0, (c.trimStart||0) + (currentTime-c.start)*speed);
+      if(c.kind==="sfx" && c.sourceDuration>0) local=local % c.sourceDuration; // efek yang dipanjangkan diputar berulang (loop)
       if(el._gain){ try{ el._gain.gain.value=desiredVolume(c); }catch(e){} }
       else { try{ el.volume=desiredVolume(c); }catch(e){} }
       if(active){
@@ -2224,5 +2229,6 @@ safeInit("props",renderProps);
 safeInit("fit",fitPreview);
 requestAnimationFrame(loop);
 </script>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
 </body>
 </html>
