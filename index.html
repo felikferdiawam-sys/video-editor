@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>VidEdit Web v1.13 — Editor Video seperti CapCut</title>
+<title>VidEdit Web v1.16 — Editor Video seperti CapCut</title>
 <style>
   :root{
     --bg0:#0b0b0f; --bg1:#141419; --bg2:#1b1b22; --bg3:#23232c;
@@ -91,6 +91,12 @@
   .dropzone p{color:var(--muted);font-size:11.5px;line-height:1.5}
   .row-btns{display:flex;gap:8px;margin:10px 0}
   .row-btns .btn{flex:1;justify-content:center}
+  .yt-search{display:flex;gap:8px;margin-top:10px}
+  .yt-search input{flex:1;min-width:0;background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:12.5px;color:var(--text)}
+  .yt-search input:focus{outline:none;border-color:var(--accent)}
+  .yt-alt{font-size:11px;color:var(--muted);margin-top:7px;line-height:1.5}
+  .yt-alt a{color:var(--accent);text-decoration:none}
+  .yt-alt a:hover{text-decoration:underline}
   .section-title{font-size:12px;font-weight:700;color:var(--text);margin:16px 0 8px;display:flex;justify-content:space-between;align-items:center}
   .section-title span{color:var(--muted);font-weight:400;font-size:11px}
 
@@ -339,7 +345,7 @@
 <header class="topbar">
   <div class="logo">
     <div class="logo-badge">▶</div>
-    <div>VidEdit Web<span class="version-tag" id="appVersion">v1.13</span><small>EDITOR VIDEO • ALA CAPCUT</small></div>
+    <div>VidEdit Web<span class="version-tag" id="appVersion">v1.16</span><small>EDITOR VIDEO • ALA CAPCUT</small></div>
   </div>
   <input id="projectName" type="text" value="Proyek Tanpa Judul" title="Nama proyek">
   <div class="spacer"></div>
@@ -375,6 +381,11 @@
         <p><b style="color:var(--text)">Klik untuk upload</b><br>atau seret &amp; letakkan file di sini<br>MP4, WebM, JPG, PNG, MP3, WAV…</p>
       </div>
       <input type="file" id="fileInput" accept="video/*,image/*,audio/*" multiple class="hidden">
+      <div class="yt-search">
+        <input type="text" id="ytSearchInput" placeholder="Cari video di YouTube…" title="Kata kunci pencarian YouTube">
+        <button class="btn" id="btnYtSearch" title="Buka hasil pencarian YouTube di tab baru">🔍 Cari</button>
+      </div>
+      <div class="yt-alt">Stok video bebas unduh legal: <a href="https://www.pexels.com/search/videos/" target="_blank" rel="noopener">Pexels</a> • <a href="https://pixabay.com/videos/search/" target="_blank" rel="noopener">Pixabay</a> — unduh file-nya lalu upload ke sini.</div>
       <div class="section-title">Pustaka Media <span id="assetCount"></span></div>
       <div class="asset-grid" id="assetGrid"></div>
       <div class="empty-note" id="assetEmpty">Belum ada media.<br>Klik tombol <b style="color:var(--accent)">+</b> pada media untuk menambahkannya ke timeline.</div>
@@ -389,6 +400,8 @@
       </div>
       <div class="section-title">Efek Suara <span>profesional</span></div>
       <div class="sfx-grid" id="sfxGrid"></div>
+      <div class="section-title">Musik Latar Bebas Royalti <span>loop • aman klaim</span></div>
+      <div class="sfx-grid" id="musicGrid"></div>
       <div class="section-title">Musik Kamu <span id="audioCount"></span></div>
       <div id="audioList"></div>
       <div class="empty-note" id="audioEmpty">Belum ada musik.<br>Upload file audio lalu klik “Tambah ke Timeline”.</div>
@@ -628,8 +641,8 @@
 let __lastErrToast = 0;
 /* === VERSI APLIKASI ===
    Label versi tampil di samping judul. Setiap ada perubahan rilis,
-   naikkan angka terakhir saja di sini: "1.13" -> "1.14" -> "1.15" ... */
-const APP_VERSION = "1.13";
+   naikkan angka terakhir saja di sini: "1.16" -> "1.17" -> "1.18" ... */
+const APP_VERSION = "1.16";
 window.addEventListener("error", function(){
   const now = Date.now();
   if(now - __lastErrToast > 4000){ __lastErrToast = now; try{ toast("Ada gangguan kecil, tapi aplikasi tetap berjalan. Coba ulangi aksi terakhir."); }catch(e){} }
@@ -638,6 +651,19 @@ window.addEventListener("unhandledrejection", function(){});
 /* ============================================================
    VidEdit Web — editor video ala CapCut di browser (Chrome)
    Tanpa server: semua file diproses lokal di browser.
+
+   KERANGKA APLIKASI (urut dari atas ke bawah di dalam file ini):
+     1. Penjaga error global & label versi aplikasi
+     2. State pusat (assets, clips, posisi playhead, undo/redo) + normalisasi klip
+     3. Pustaka media (upload / drag-drop, tambah ke timeline, klik-pilih & hapus dgn Delete)
+     4. Panel kiri (Media / Audio + Efek Suara + Musik Loop / Teks / Stiker / Filter)
+     5. Timeline satu area multi-baris: render klip, geser bebas, trim kedua ujung, playhead bisa diseret
+     6. Panel Properti (Teks / Media / Audio+Kecepatan+Pitch) & aksi klip (potong, duplikat, freeze, hapus)
+     7. Mesin putar satu pintu (Putar / Jeda / Stop, Space anti-repeat, jeda men-seek sekali)
+     8. Pratinjau canvas mengikuti ukuran asli video (layar penuh tetap mengisi layar)
+     9. Sintesis efek suara & musik latar bebas royalti (WebAudio -> WAV, bisa di-loop)
+     10. Ekspor real-time (MediaRecorder) + simpan/buka proyek JSON
+     11. Pintasan keyboard & inisialisasi per-fitur (safeInit) agar satu panel gagal tidak melumpuhkan lainnya
    ============================================================ */
 const $ = id => document.getElementById(id);
 const cv = $("cv"), ctx = cv.getContext("2d");
@@ -729,7 +755,7 @@ function createMediaEl(asset){
 function baseClip(kind){
   return {
     id:uid(), kind, name:"Klip", assetId:null,
-    start:0, duration:5, trimStart:0, sourceDuration:0, lane:0,
+    start:0, duration:5, trimStart:0, sourceDuration:0, lane:0, music:false,
     volume:1, speed:1, pitch:1, pitchSt:0, muted:false, aFadeIn:0, aFadeOut:0, filterId:"none",
     opacity:1, scale:1, x:0, y:0, rotation:0, flipH:false,
     fadeIn:0, fadeOut:0, el:null,
@@ -843,20 +869,6 @@ function handleFiles(fileList, opts={}){
   renderAssets();
   if(added) toast(added+" file ditambahkan ✓");
 }
-function addSampleVideo(){
-  if(assets.some(a=>a.remote && a.name==="Video Contoh")){ toast("Video contoh sudah ada — klik + untuk menambahkannya lagi"); return; }
-  toast("Memuat video contoh…");
-  const url="https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoyrides.mp4";
-  const probe=document.createElement("video");
-  probe.crossOrigin="anonymous"; probe.preload="metadata"; probe.src=url;
-  probe.onloadedmetadata=()=>{
-    const asset={ id:uid(), kind:"video", name:"Video Contoh", url, remote:true,
-      duration:probe.duration||15, imgEl:null, width:probe.videoWidth, height:probe.videoHeight, pendingAdd:false };
-    assets.push(asset); renderAssets(); addAssetToTimeline(asset);
-    toast("Video contoh ditambahkan ✓");
-  };
-  probe.onerror=()=>toast("Gagal memuat video contoh. Periksa koneksi internet, atau upload video kamu sendiri.");
-}
 function addAssetToTimeline(asset, asOverlay=false){
   selectedAssetId=null;
   pushHistory();
@@ -866,9 +878,10 @@ function addAssetToTimeline(asset, asOverlay=false){
     c.name=asset.name; c.assetId=asset.id; c.el=createMediaEl(asset);
     c.sourceDuration=asset.duration||5; c.duration=clamp(asset.duration||5,0.3,600);
     c.lane=asset.sfx?4:5;
-    if(asset.sfx){
+    c.music=!!asset.music;
+    if(asset.sfx || asset.music){
       c.start=currentTime;
-      toast("Efek suara ditambahkan di playhead 🔊 — seret ujung klip untuk memanjangkan/mendekkannya, atau seret badannya untuk memindahkannya");
+      toast(asset.music? "Musik latar bebas royalti ditambahkan di playhead 🎵 — seret ujung kanannya untuk mengulang/memanjangkannya" : "Efek suara ditambahkan di playhead 🔊 — seret ujung klip untuk memanjangkan/mendekkannya, atau seret badannya untuk memindahkannya");
     } else {
       const ends=clips.filter(k=>k.kind==="audio").map(k=>k.start+k.duration);
       c.start = ends.length? Math.max(...ends) : 0;
@@ -934,6 +947,7 @@ function selectAsset(id){
   markAssetSelection();
 }
 function deleteSelectedAsset(){
+  if(exporting){ toast("Tunggu ekspor selesai dulu ⏳"); return false; }
   const a=assetById(selectedAssetId); if(!a){ selectedAssetId=null; return false; }
   pushHistory(); // snapshot klip sebelum penghapusan agar Undo bisa mengembalikan klip + medianya
   const used=clips.filter(c=>c.assetId===a.id);
@@ -1197,6 +1211,95 @@ function renderSfxGrid(){
   }
 }
 
+/* ---------------- Musik latar bebas royalti: loop digenerate langsung di browser ----------------
+   Semua nada dibuat dari nol dengan WebAudio (tidak memakai lagu berhak cipta apa pun),
+   sehingga aman dipakai sebagai musik latar tanpa takut klaim. */
+const MUSIC_DEFS=[
+  {id:"ceria",icon:"☀️",name:"Ceria Pagi",dur:16,step:0.5,seed:3,chords:[[48,52,55,60],[45,48,52,57],[41,45,48,53],[43,47,50,55]]},
+  {id:"santai",icon:"🌤️",name:"Santai Sore",dur:16,step:0.5,seed:7,chords:[[53,57,60,65],[48,52,55,60],[50,53,57,62],[46,50,53,58]]},
+  {id:"malam",icon:"🌙",name:"Tenang Malam",dur:16,step:0.5,seed:11,chords:[[45,48,52,57],[40,43,47,52],[41,45,48,53],[43,47,50,55]]},
+  {id:"semangat",icon:"💪",name:"Semangat",dur:8,step:0.25,seed:5,chords:[[43,47,50,55],[48,52,55,60],[40,43,47,52],[38,42,45,50]]},
+];
+const musicCache={};
+async function synthMusic(def){
+  const sr=44100;
+  const AC=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+  if(!AC) throw new Error("WebAudio tidak didukung browser ini");
+  const dur=def.dur;
+  const actx=new AC(1,Math.ceil(sr*dur),sr);
+  const master=actx.createGain(); master.gain.value=0.9; master.connect(actx.destination);
+  const hz=m=>440*Math.pow(2,(m-69)/12);
+  const barDur=dur/def.chords.length;
+  // pad lembut per birama + bass akar
+  def.chords.forEach((chord,ci)=>{
+    const t0=ci*barDur;
+    chord.forEach(m=>{
+      [0,4].forEach(det=>{
+        const o=actx.createOscillator(); o.type="triangle"; o.frequency.value=hz(m); o.detune.value=det;
+        const f=actx.createBiquadFilter(); f.type="lowpass"; f.frequency.value=900;
+        const g=actx.createGain();
+        g.gain.setValueAtTime(0.0001,t0);
+        g.gain.exponentialRampToValueAtTime(0.045,t0+barDur*0.25);
+        g.gain.setValueAtTime(0.045,t0+barDur*0.7);
+        g.gain.exponentialRampToValueAtTime(0.0001,t0+barDur);
+        o.connect(f); f.connect(g); g.connect(master);
+        o.start(t0); o.stop(t0+barDur+0.05);
+      });
+    });
+    const o=actx.createOscillator(); o.type="sine"; o.frequency.value=hz(chord[0]-12);
+    const g=actx.createGain();
+    g.gain.setValueAtTime(0.0001,t0);
+    g.gain.exponentialRampToValueAtTime(0.16,t0+0.08);
+    g.gain.exponentialRampToValueAtTime(0.0001,t0+barDur*0.95);
+    o.connect(g); g.connect(master); o.start(t0); o.stop(t0+barDur);
+  });
+  // melodi pluck pentatonik sederhana (pola tetap per gaya, ada jeda supaya tidak ramai)
+  const steps=Math.floor(dur/def.step);
+  for(let s2=0;s2<steps;s2++){
+    if(((s2+def.seed)%4)===0) continue;
+    const t=s2*def.step;
+    const chord=def.chords[Math.floor(t/barDur)%def.chords.length];
+    const pool=chord.map(m=>m+12).concat([chord[0]+24,chord[1]+19]);
+    const m=pool[(def.seed+s2*2+(s2%3))%pool.length];
+    const o=actx.createOscillator(); o.type="triangle"; o.frequency.value=hz(m);
+    const g=actx.createGain();
+    g.gain.setValueAtTime(0.0001,t);
+    g.gain.exponentialRampToValueAtTime(0.13,t+0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+0.28);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t+0.3);
+  }
+  // fade halus di awal/akhir loop
+  const fade=Math.min(0.3,dur*0.05);
+  master.gain.setValueAtTime(0.0001,0);
+  master.gain.linearRampToValueAtTime(0.9,fade);
+  master.gain.setValueAtTime(0.9,Math.max(fade,dur-fade));
+  master.gain.linearRampToValueAtTime(0.0001,dur);
+  return await actx.startRendering();
+}
+async function generateMusic(def,btn){
+  if(musicCache[def.id]){ addAssetToTimeline(musicCache[def.id]); return; }
+  if(btn){ btn.disabled=true; btn.innerHTML="<span class='ic'>⏳</span>"+def.name; }
+  try{
+    toast("Membuat musik latar "+def.name+"…");
+    const buf=await synthMusic(def);
+    const blob=bufferToWav(buf);
+    const asset={id:uid(),kind:"audio",sfx:false,music:true,name:def.icon+" "+def.name+" (Bebas Royalti)",url:URL.createObjectURL(blob),remote:false,duration:def.dur,imgEl:null,width:0,height:0,pendingAdd:false};
+    musicCache[def.id]=asset; assets.push(asset); renderAssets();
+    addAssetToTimeline(asset);
+  }catch(e){ toast("Gagal membuat musik latar"); }
+  if(btn){ btn.disabled=false; btn.innerHTML="<span class='ic'>"+def.icon+"</span>"+def.name; }
+}
+function renderMusicGrid(){
+  const grid=$("musicGrid"); if(!grid) return; grid.innerHTML="";
+  for(const def of MUSIC_DEFS){
+    const b=document.createElement("button"); b.className="sfx-btn";
+    b.innerHTML="<span class='ic'>"+def.icon+"</span>"+def.name;
+    b.title="Tambahkan loop musik bebas royalti "+def.name+" di posisi playhead";
+    b.onclick=()=>generateMusic(def,b);
+    grid.appendChild(b);
+  }
+}
+
 /* ---------------- Render filter & stiker ---------------- */
 function renderFilters(){
   const grid=$("filterGrid"); grid.innerHTML="";
@@ -1322,7 +1425,7 @@ function onClipPointerDown(e,c,el){
   const side=e.target.dataset?.side;
   const startX=e.clientX, startY=e.clientY, orig={...c};
   const isSource = k => k==="main"||k==="audio"||k==="overlayVideo";
-  const isFx = k => k==="sfx"; // efek suara boleh dipanjangkan melewati durasi bawaannya (diputar berulang/loop)
+  const isFx = (k,clip) => k==="sfx" || !!(clip&&clip.music); // efek & musik loop boleh dipanjangkan melewati durasi bawaannya (diputar berulang)
 
   // ----- Mode TRIM (seret gagang kiri/kanan klip) -----
   if(side){
@@ -1330,17 +1433,18 @@ function onClipPointerDown(e,c,el){
     function moveTrim(ev){
       const dt=(ev.clientX-startX)/pps;
       if(mode==="trim-right"){
-        const maxDur = isFx(orig.kind)? 600 : isSource(orig.kind)? Math.max(0.3,((orig.sourceDuration||60)-orig.trimStart)/effectiveRate(orig)) : 60;
+        const maxDur = isFx(orig.kind,orig)? 600 : isSource(orig.kind)? Math.max(0.3,((orig.sourceDuration||60)-orig.trimStart)/effectiveRate(orig)) : 60;
         c.duration=clamp(orig.duration+dt,0.3,maxDur);
         if(c.kind==="main") recalcMain();
       } else {
-        if(isSource(c.kind)){
+        if(isSource(c.kind) && !c.music){
           const nt=clamp(orig.trimStart+dt,0,(orig.sourceDuration||orig.duration+orig.trimStart)-0.3);
           const diff=nt-orig.trimStart;
           if(orig.duration-diff>=0.3){ c.trimStart=nt; c.duration=orig.duration-diff; c.start=orig.start+diff; }
         } else {
-          const nd=orig.duration-dt;
-          if(nd>=0.3){ c.start=Math.max(0,orig.start+dt); c.duration=nd; }
+          const ns=Math.max(0,orig.start+dt); // ujung kanan klip tetap diam walau start mentok di 0
+          const nd=orig.duration-(ns-orig.start);
+          if(nd>=0.3){ c.start=ns; c.duration=nd; }
         }
       }
       recalcMain(); positionClipEl(c); renderPropsLite();
@@ -1446,7 +1550,7 @@ function renderProps(){
   const isVideo=(c.kind==="main"||c.kind==="overlayVideo") && asset?.kind==="video";
 
   $("textSection").classList.toggle("hidden", !isText);
-  $("mediaSection").classList.toggle("hidden", isText);
+  $("mediaSection").classList.toggle("hidden", isText || c.kind==="overlay"); // stiker tidak punya baris Media (selalu kosong)
 
   // baris-baris kondisional
   $("rowSpeed").classList.toggle("hidden", !(isVideo||isAudio));
@@ -1506,10 +1610,11 @@ function syncPropOutputs(c){
 
 /* ---------------- Bind kontrol properti ---------------- */
 function bindProp(id, fn){
-  $(id).addEventListener("input", e=>{ const c=selectedClip(); if(!c) return; fn(c,e.target); syncPropOutputs(c); });
+  const el=$(id); if(!el){ console.warn("Elemen properti tidak ditemukan:",id); return; }
+  el.addEventListener("input", e=>{ const c=selectedClip(); if(!c) return; fn(c,e.target); syncPropOutputs(c); });
 }
 bindProp("pVolume",  (c,el)=> c.volume=el.value/100);
-bindProp("pTrimStart",(c,el)=>{ c.trimStart=parseFloat(el.value); const left=(c.sourceDuration||0)-c.trimStart; if(c.kind!=="sfx" && left>0.2 && c.duration>left) c.duration=left; recalcMain(); renderTimeline(); });
+bindProp("pTrimStart",(c,el)=>{ c.trimStart=parseFloat(el.value); const left=(c.sourceDuration||0)-c.trimStart; if(!(c.kind==="sfx"||c.music) && left>0.2 && c.duration>left) c.duration=left; recalcMain(); renderTimeline(); });
 bindProp("pSpeedRange",(c,el)=> c.speed=parseFloat(el.value));
 bindProp("pPitch",(c,el)=> setPitch(c,parseInt(el.value)));
 bindProp("pAFadeIn",(c,el)=> c.aFadeIn=parseFloat(el.value));
@@ -1546,6 +1651,7 @@ function duplicateSelected(){
   toast("Klip diduplikat ⧉ — seret untuk memindahkannya");
 }
 function deleteSelected(){
+  if(exporting){ toast("Tunggu ekspor selesai dulu ⏳"); return; }
   const c=selectedClip(); if(!c){ toast("Pilih klip dulu"); return; }
   pushHistory();
   stopClipEl(c);
@@ -1562,7 +1668,7 @@ function splitClipInternal(c,t){
   right.start=t;
   if((c.kind==="main"||c.kind==="audio"||c.kind==="sfx"||c.kind==="overlayVideo") && c.sourceDuration>0){
     right.trimStart=c.trimStart+offset*effectiveRate(c);
-    if(c.kind==="sfx") right.trimStart%=c.sourceDuration; // efek berulang: posisi putar selalu di dalam sumber aslinya
+    if(c.kind==="sfx"||c.music) right.trimStart%=c.sourceDuration; // efek/musik berulang: posisi putar selalu di dalam sumber aslinya
   }
   c.duration=offset;
   if(c.kind==="main"){
@@ -1673,7 +1779,7 @@ function syncMedia(){
       const active=isActive(c);
       const speed=effectiveRate(c);
       let local=Math.max(0, (c.trimStart||0) + (currentTime-c.start)*speed);
-      if(c.kind==="sfx" && c.sourceDuration>0) local=local % c.sourceDuration; // efek yang dipanjangkan diputar berulang (loop)
+      if((c.kind==="sfx" || c.music) && c.sourceDuration>0) local=local % c.sourceDuration; // efek/musik yang dipanjangkan diputar berulang (loop)
       if(el._gain){ try{ el._gain.gain.value=desiredVolume(c); }catch(e){} }
       else { try{ el.volume=desiredVolume(c); }catch(e){} }
       if(active){
@@ -1691,7 +1797,7 @@ function syncMedia(){
           // (Dulu elemen aktif tidak pernah di-pause: ia jalan terus lalu ditarik
           //  balik tiap >0,4 detik — momen yang sama terulang terus-menerus.)
           if(!el.paused){ try{ el.pause(); }catch(e){} }
-          if(el.tagName==="VIDEO" && !el.seeking && Math.abs(el.currentTime-local)>0.12 && el._pauseSeekTarget!==local){
+          if((el.tagName==="VIDEO"||el.tagName==="AUDIO") && !el.seeking && Math.abs(el.currentTime-local)>0.12 && el._pauseSeekTarget!==local){
             el._pauseSeekTarget=local;
             try{ el.currentTime=local; }catch(e){}
           }
@@ -1980,6 +2086,13 @@ document.querySelectorAll(".side-btn").forEach(btn=>{
 /* ---------------- Upload: klik, drag & drop ---------------- */
 const fileInput=$("fileInput");
 $("dropZone").onclick=()=>fileInput.click();
+function openYtSearch(){
+  const q=$("ytSearchInput").value.trim();
+  if(!q){ toast("Ketik kata kunci pencarian dulu 🔍"); return; }
+  window.open("https://www.youtube.com/results?search_query="+encodeURIComponent(q),"_blank","noopener");
+}
+$("btnYtSearch").onclick=openYtSearch;
+$("ytSearchInput").addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); openYtSearch(); } });
 $("dropZoneAudio").onclick=()=>fileInput.click();
 fileInput.addEventListener("change",e=>{ handleFiles(e.target.files); e.target.value=""; });
 $("stickerInput").addEventListener("change",e=>{ handleFiles(e.target.files,{stickerOnly:true}); e.target.value=""; });
@@ -2037,7 +2150,7 @@ $("openProjectInput").addEventListener("change", async e=>{
     const data=JSON.parse(await f.text());
     assets=(data.assets||[]).filter(a=>a.remote&&a.url).map(a=>({...a,imgEl:null,width:0,height:0}));
     // muat ulang gambar proyek
-    for(const a of assets) if(a.kind==="image"&&a.url){ const img=new Image(); img.onload=()=>{a.imgEl=img;}; img.src=a.url; }
+    for(const a of assets) if(a.kind==="image"&&a.url){ const img=new Image(); img.onload=()=>{a.imgEl=img; a.width=img.naturalWidth; a.height=img.naturalHeight;}; img.src=a.url; }
     bgColor=data.bgColor||"#000000"; $("bgColor").value=bgColor;
     if(data.name) $("projectName").value=data.name;
     if(data.aspect && ASPECTS[data.aspect]){
@@ -2052,7 +2165,7 @@ $("openProjectInput").addEventListener("change", async e=>{
       clips.push(c);
     }
     selectedId=null; recalcMain(); currentTime=0; renderAll();
-    toast("Proyek dibuka ✓ (hanya media online/contoh yang ikut — file upload asli harus di-upload ulang)");
+    toast("Proyek dibuka ✓ (hanya media dari URL yang ikut — file upload asli harus di-upload ulang)");
   }catch(err){ toast("File proyek tidak valid"); }
 });
 
@@ -2223,6 +2336,7 @@ safeInit("version",()=>{ const v=$("appVersion"); if(v) v.textContent="v"+APP_VE
 safeInit("filter",renderFilters);
 safeInit("sticker",renderStickers);
 safeInit("sfx",renderSfxGrid);
+safeInit("music",renderMusicGrid);
 safeInit("assets",renderAssets);
 safeInit("timeline",renderTimeline);
 safeInit("props",renderProps);
@@ -2230,5 +2344,5 @@ safeInit("fit",fitPreview);
 requestAnimationFrame(loop);
 </script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
-</body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a71560c088a8fdb2',t:'MTc5ODUxMTM3NQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a71560c088a8fdb2',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
